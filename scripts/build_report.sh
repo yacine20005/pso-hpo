@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build report/rapport.pdf from report/rapport.md + report/annexe_ia.md.
+# Build report/rapport.pdf (French) and report/report_en.pdf (English),
+# each from its Markdown report + AI annex.
 # Requires pandoc and Google Chrome (or Chromium) for headless printing.
 set -euo pipefail
 
@@ -29,10 +30,15 @@ blockquote { border-left: 3px solid #0b3d91; margin: 6pt 0; padding: 2pt 10pt; c
 math[display="block"] { margin: 6pt 0; }
 CSS
 
-{ cat rapport.md; printf '\n\n'; cat annexe_ia.md; } > "$tmp/report.md"
-pandoc "$tmp/report.md" --from markdown --to html5 --standalone --math-method=mathml \
-  --embed-resources --resource-path=. --css "$tmp/style.css" \
-  --metadata pagetitle="Rapport pso-hpo" -o "$tmp/report.html"
-"$CHROME" --headless --disable-gpu --no-pdf-header-footer \
-  --print-to-pdf="$PWD/rapport.pdf" "file://$tmp/report.html" 2>/dev/null
-echo "Wrote $PWD/rapport.pdf"
+build() {  # build <report.md> <annex.md> <output.pdf> <lang> <title>
+  { cat "$1"; printf '\n\n'; cat "$2"; } > "$tmp/$4.md"
+  pandoc "$tmp/$4.md" --from markdown --to html5 --standalone --math-method=mathml \
+    --embed-resources --resource-path=. --css "$tmp/style.css" \
+    --metadata lang="$4" --metadata pagetitle="$5" -o "$tmp/$4.html"
+  "$CHROME" --headless --disable-gpu --no-pdf-header-footer \
+    --print-to-pdf="$PWD/$3" "file://$tmp/$4.html" 2>/dev/null
+  echo "Wrote $PWD/$3"
+}
+
+build rapport.md annexe_ia.md rapport.pdf fr "Rapport pso-hpo"
+build report_en.md ai_annex_en.md report_en.pdf en "pso-hpo report"

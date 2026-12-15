@@ -4,7 +4,7 @@ Automated Hyperparameter Optimization (HPO) engine combining **Linear Inertia-De
 
 Built as a clean, self-contained Python package with a `uv` workflow, `pytest` test suite, CLI, Matplotlib reporting pipeline, and lightweight Streamlit UI.
 
-**Sujet 11 — Université Paris 8.** L’outil compare la recherche aléatoire, le PSO seul et le PSO hybride à budget égal. Optuna TPE sert de point de comparaison supplémentaire. Voir le [rapport en français](report/rapport.pdf) et l’[annexe d’utilisation de l’IA](report/annexe_ia.md).
+**Sujet 11 — Université Paris 8.** L’outil compare la recherche aléatoire, le PSO seul et le PSO hybride à budget égal. Optuna TPE sert de point de comparaison supplémentaire. Voir le [rapport en français](report/rapport.pdf) ([English report](report/report_en.pdf)) et l’[annexe d’utilisation de l’IA](report/annexe_ia.md).
 
 ---
 
@@ -116,7 +116,7 @@ uv run streamlit run app.py
 uv run pytest -v
 uv run ruff check .
 
-# 8. Rebuild report/rapport.pdf (needs pandoc + Chrome)
+# 8. Rebuild report/rapport.pdf and report/report_en.pdf (needs pandoc + Chrome)
 ./scripts/build_report.sh
 ```
 
