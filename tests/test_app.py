@@ -1,0 +1,81 @@
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from streamlit.testing.v1 import AppTest
+
+APP = Path(__file__).resolve().parents[1] / "app.py"
+
+
+def test_benchmark_filter_updates_convergence_and_holdout_metrics() -> None:
+    app = AppTest.from_file(str(APP), default_timeout=15).run()
+    assert not app.exception
+    app.selectbox(key="benchmark_campaign").select("Benchmark initial").run()
+    assert not app.exception
+    assert [metric.value for metric in app.metric[:2]] == ["84.35%", "78.82%"]
+
+    app.selectbox(key="bench_ds_view").select("f1").run()
+
+    assert not app.exception
+    assert [metric.value for metric in app.metric[:2]] == ["84.09%", "84.97%"]
+    chart = app.echarts_chart[0]
+    source = chart.spec["dataset"]["source"]
+    assert len(chart.datasets[source["name"]]) == 120
+
+
+def test_local_search_trace_marks_the_end_of_each_intervention() -> None:
+    app = AppTest.from_file(str(APP), default_timeout=15).run()
+    app.selectbox(key="benchmark_campaign").select("Benchmark initial").run()
+    app.toggle(key="inspect_local_search").set_value(True).run()
+
+    assert not app.exception
+    marks = next(s["markPoint"] for s in app.echarts_chart[1].spec["series"] if "markPoint" in s)
+    assert [point["coord"][0] for point in marks["data"]] == [48, 84, 120]
+    assert app.dataframe[1].value["Fin à l’évaluation"].tolist() == [48, 84, 120]
+
+
+def test_live_result_survives_rerun_and_empty_submission() -> None:
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app.multiselect(key="live_methods").set_value(["random"])
+    app.button(key="live_submit").click().run()
+    assert not app.exception
+    assert app.dataframe[-1].value["Configurations uniques"].tolist() == ["20/20"]
+
+    app.multiselect(key="live_methods").set_value([])
+    app.button(key="live_submit").click().run()
+    assert not app.exception
+    assert any("au moins une méthode" in err.value for err in app.error)
+    assert app.dataframe[-1].value["Configurations uniques"].tolist() == ["20/20"]
+
+
+def test_revised_campaign_shows_chronological_f1_ablation() -> None:
+    revised = APP.parent / "results" / "revised" / "summary.csv"
+    if not revised.is_file():
+        pytest.skip("The revised benchmark has not been generated.")
+    summary = pd.read_csv(revised)
+    if (
+        set(summary["dataset"]) != {"vehicle", "car", "f1"}
+        or summary["n_runs"].nunique() != 1
+        or set(summary["method"]) != {
+            "random",
+            "pso",
+            "pso_ls_stagnation",
+            "pso_final_polish",
+            "hybrid",
+            "optuna",
+        }
+    ):
+        pytest.skip("The revised benchmark is still running.")
+
+    app = AppTest.from_file(str(APP), default_timeout=20).run()
+    campaign = next(
+        option for option in app.selectbox(key="benchmark_campaign").options
+        if option.startswith("Validation temporelle + ablation")
+    )
+    app.selectbox(key="benchmark_campaign").select(campaign).run()
+    app.selectbox(key="bench_ds_view").select("f1").run()
+
+    assert not app.exception
+    methods = set(app.dataframe[0].value["Méthode"])
+    assert {"PSO + LS à stagnation", "PSO + polissage final"} <= methods
+    assert any("validation chronologique expansive" in item.value for item in app.caption)

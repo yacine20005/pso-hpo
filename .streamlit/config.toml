@@ -1,0 +1,18 @@
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#141414"
+backgroundColor = "#F8F8F8"
+secondaryBackgroundColor = "#EEEEEE"
+textColor = "#0A0A0A"
+borderColor = "#D4D4D4"
+dataframeHeaderBackgroundColor = "#F8F8F8"
+baseRadius = "8px"
+buttonRadius = "6px"
+headingFontSizes = ["24px", "22px", "20px", "16px", "14px", "12px"]
+headingFontWeights = [600, 600, 500, 500, 500, 500]
+metricValueFontWeight = 500
+metricValueFontSize = "1.875rem"
+paddingTop = "1rem"
