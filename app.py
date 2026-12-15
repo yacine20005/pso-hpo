@@ -1,18 +1,14 @@
-"""Explore the saved benchmark and run an HPO comparison on local data."""
+"""Explore saved benchmark results without running model training."""
 
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
-from pso_hpo.datasets import DatasetName, load_dataset
-from pso_hpo.evaluation import HPOObjective, evaluate_default_baseline, evaluate_on_test
-from pso_hpo.optimizers import OPTIMIZERS, OptimizationResult, run_hybrid_pso_ls, run_pso
-from pso_hpo.search_space import MLP_SEARCH_SPACE
+from pso_hpo.datasets import DatasetName
 
 ROOT = Path(__file__).resolve().parent
 RESULTS_DIR = ROOT / "results"
@@ -44,16 +40,6 @@ LINE_STYLES = {
     "optuna": ("#737373", [8, 3, 2, 3], 2),
     "baseline": ("#565656", "dotted", 1.5),
 }
-
-
-@dataclass
-class LiveRun:
-    dataset: DatasetName
-    budget: int
-    seed: int
-    baseline: dict[str, float]
-    results: list[OptimizationResult]
-    table: pd.DataFrame
 
 
 @st.cache_data(show_spinner=False, max_entries=12)
@@ -132,13 +118,10 @@ def convergence_chart(
 
 st.set_page_config(page_title="PSO-HPO | Banc d’essai", page_icon=":material/monitoring:",
                    layout="wide")
-st.session_state.setdefault("live_run", None)
 st.title("PSO-HPO · Banc d’essai")
 st.caption("Sujet 11 · PSO hybride et recherche locale pour régler un réseau de neurones")
 
-benchmark, live = st.tabs(["Résultats enregistrés", "Démo en direct"])
-
-with benchmark:
+with st.container():
     result_sets = {"Benchmark initial": RESULTS_DIR}
     revised_dir = RESULTS_DIR / "revised"
     revised_summary_path = revised_dir / "summary.csv"
@@ -159,6 +142,25 @@ with benchmark:
         result_sets[
             f"Validation temporelle + ablation · pilote {n_revised_runs} graines"
         ] = revised_dir
+    extended_dir = RESULTS_DIR / "extended"
+    extended_summary_path = extended_dir / "summary.csv"
+    if extended_summary_path.is_file():
+        extended_summary = pd.read_csv(extended_summary_path)
+        extended_methods = {"pso", "pso_ls_stagnation", "pso_final_polish", "hybrid"}
+        if (
+            len(extended_summary) == len(DATASETS) * len(extended_methods)
+            and set(extended_summary["dataset"]) == set(DATASETS)
+            and all(
+                set(group["method"]) == extended_methods
+                for _, group in extended_summary.groupby("dataset")
+            )
+            and extended_summary["n_runs"].nunique() == 1
+            and extended_summary["max_evals"].nunique() == 1
+            and all((extended_dir / dataset / "runs.json").is_file() for dataset in DATASETS)
+        ):
+            n_runs = int(extended_summary["n_runs"].iloc[0])
+            budget = int(extended_summary["max_evals"].iloc[0])
+            result_sets[f"Ablation PSO · {n_runs} graines · {budget} appels"] = extended_dir
     campaign_name = st.selectbox(
         "Campagne de résultats",
         list(result_sets),
@@ -193,6 +195,11 @@ with benchmark:
                     f"Pilote exploratoire : {int(row['n_runs'])} graines donnent une première "
                     "comparaison, pas une conclusion statistique robuste."
                 )
+            if active_results_dir == extended_dir:
+                st.info(
+                    "Étude d’ablation : quatre variantes PSO, sans Random Search ni Optuna. "
+                    "Dix graines ne suffisent pas à établir une équivalence entre méthodes."
+                )
             if row["max_evals"] <= 30 and "pso_ls_stagnation" in dataset_summary["method"].values:
                 st.warning(
                     "Avec 30 appels, l’essaim n’a que 14 évaluations après son initialisation "
@@ -221,8 +228,12 @@ with benchmark:
                     st.metric("MLP de référence · test", f"{result['baseline_test_acc']:.2%}")
                     st.metric("Hybride · durée moyenne", f"{result['mean_time_s']:.1f} s")
             if ds_view == "f1":
-                st.caption("Le test 2024 évalue la généralisation sur une saison future ; "
-                           "chaque pli de validation entraîne uniquement sur des saisons antérieures.")
+                if cv_strategy == "expanding_window_year":
+                    st.caption("Le test 2024 évalue la généralisation sur une saison future ; "
+                               "chaque pli entraîne uniquement sur des saisons antérieures.")
+                else:
+                    st.caption("Le test porte sur 2024 ; cette campagne utilise des plis "
+                               "stratifiés mélangés pour la validation historique.")
 
             columns = {
                 "method": "Méthode",
@@ -282,11 +293,15 @@ with benchmark:
                 wilcoxon_path = active_results_dir / "wilcoxon.csv"
                 if wilcoxon_path.is_file():
                     stats = pd.read_csv(wilcoxon_path)
-                    st.caption(
-                        "Différence de précision CV hybride − concurrent, IC bootstrap à 95 % "
-                        "et Wilcoxon apparié par graine. Les p-valeurs de Holm sont corrigées "
-                        "sur toutes les comparaisons de la campagne."
-                    )
+                    if "holm_p_value" in stats.columns:
+                        st.caption(
+                            "Différence de précision CV hybride − concurrent, IC bootstrap à 95 % "
+                            "et Wilcoxon apparié par graine. Holm corrige les comparaisons "
+                            "de cette campagne."
+                        )
+                    else:
+                        st.caption("Wilcoxon apparié par graine : p-valeurs nominales, "
+                                   "sans correction multiple.")
                     stat_columns = [
                         column for column in (
                             "comparison",
@@ -324,96 +339,16 @@ with benchmark:
                     "boxplots_comparison.png": "Distribution des erreurs finales par méthode",
                     "test_generalization.png": "Comparaison entre validation et test pour les trois jeux",
                 }
-                figure = st.selectbox("Figure du rapport", list(figure_labels),
-                                      format_func=figure_labels.__getitem__, key="bench_figure")
-                path = active_results_dir / "figures" / figure
-                if path.is_file():
+                available_figures = [
+                    figure for figure in figure_labels
+                    if (active_results_dir / "figures" / figure).is_file()
+                ]
+                if available_figures:
+                    figure = st.selectbox("Figure du rapport", available_figures,
+                                          format_func=figure_labels.__getitem__,
+                                          key=f"bench_figure_{active_results_dir.name}_{ds_view}")
+                    path = active_results_dir / "figures" / figure
                     st.image(str(path), width="stretch", alt=figure_labels[figure])
                 else:
-                    st.warning("Figure absente. Relancez `uv run pso-hpo plot`.")
+                    st.warning("Figures absentes. Relancez `uv run pso-hpo plot` pour cette campagne.")
 
-with live:
-    st.header("Comparer les optimiseurs")
-    st.caption("Chaque méthode reçoit le même budget et utilise les mêmes plis de validation.")
-    with st.form("live_settings", enter_to_submit=False):
-        setup, budget = st.columns(2)
-        with setup:
-            ds_name = st.selectbox("Jeu de données de la démo", list(DATASETS),
-                                   format_func=DATASETS.__getitem__, key="live_dataset")
-            selected = st.multiselect("Méthodes", list(OPTIMIZERS),
-                                      default=["random", "pso", "hybrid"],
-                                      format_func=METHODS.__getitem__, key="live_methods")
-        with budget:
-            max_evals = st.slider("Budget par méthode", 20, 120, 20, step=4, key="live_budget")
-            seed = st.number_input("Graine", min_value=0, max_value=999, value=0, step=1,
-                                   key="live_seed")
-        with st.expander("Paramètres de l’essaim"):
-            n_particles = st.slider("Nombre de particules", 6, 20, 10, step=2)
-            w_max = st.slider("Inertie initiale", 0.6, 1.0, 0.9, step=0.05)
-            w_min = st.slider("Inertie finale", 0.1, 0.6, 0.4, step=0.05)
-            patience = st.slider("Itérations sans progrès avant la recherche locale", 1, 5, 2)
-        run_clicked = st.form_submit_button("Lancer la comparaison", type="primary",
-                                            icon=":material/play_arrow:", key="live_submit")
-
-    if run_clicked:
-        if not selected:
-            st.error("Sélectionnez au moins une méthode.")
-        else:
-            with st.spinner("Évaluation du MLP de référence…"):
-                bundle = load_dataset(ds_name, data_dir=ROOT / "data")
-                baseline = evaluate_default_baseline(bundle)
-            results: list[OptimizationResult] = []
-            test_rows = []
-            progress = st.progress(0.0, text="Optimisation en cours")
-            for idx, method in enumerate(selected):
-                with st.spinner(f"{METHODS[method]} : entraînement et validation…"):
-                    obj = HPOObjective(bundle, MLP_SEARCH_SPACE)
-                    common = {"max_evals": max_evals, "seed": int(seed)}
-                    if method == "hybrid":
-                        result = run_hybrid_pso_ls(
-                            obj, MLP_SEARCH_SPACE, **common, n_particles=n_particles,
-                            w_max=w_max, w_min=w_min, stagnation_patience=patience,
-                        )
-                    elif method == "pso":
-                        result = run_pso(
-                            obj, MLP_SEARCH_SPACE, **common, n_particles=n_particles,
-                            w_max=w_max, w_min=w_min,
-                        )
-                    elif method in ("pso_ls_stagnation", "pso_final_polish"):
-                        result = OPTIMIZERS[method](
-                            obj, MLP_SEARCH_SPACE, **common, n_particles=n_particles,
-                            w_max=w_max, w_min=w_min,
-                        )
-                    else:
-                        result = OPTIMIZERS[method](obj, MLP_SEARCH_SPACE, **common)
-                    test = evaluate_on_test(bundle, result.best_params)
-                    results.append(result)
-                    test_rows.append({
-                        "Méthode": METHODS[method],
-                        "Exactitude CV (%)": (1 - result.best_score) * 100,
-                        "Exactitude test (%)": test["test_accuracy"] * 100,
-                        "Configurations uniques": f"{result.unique_evals}/{result.n_evals}",
-                        "Temps (s)": result.elapsed_s,
-                        **result.best_params,
-                    })
-                progress.progress((idx + 1) / len(selected))
-            progress.empty()
-            st.session_state["live_run"] = LiveRun(
-                ds_name, max_evals, int(seed), baseline, results, pd.DataFrame(test_rows)
-            )
-
-    finished: LiveRun | None = st.session_state["live_run"]
-    if finished is None:
-        st.caption("Pour commencer, comparez les trois méthodes obligatoires avec le budget de 20. "
-                   "Pour voir les trajectoires complètes, ouvrez les résultats enregistrés.")
-    else:
-        st.subheader(f"Dernière exécution · {DATASETS[finished.dataset]}")
-        st.caption(f"{finished.budget} évaluations par méthode · graine {finished.seed} · "
-                   "meilleure erreur de validation (1 − exactitude)")
-        convergence_chart({r.method: r.eval_history for r in finished.results},
-                          finished.baseline["val_error"], key="live_curve")
-        st.caption(f"MLP de référence : {finished.baseline['val_accuracy']:.2%} en validation · "
-                   f"{finished.baseline['test_accuracy']:.2%} sur le test réservé.")
-        st.dataframe(finished.table.round(4), hide_index=True,
-                     alt="Scores, durée et hyperparamètres des configurations sélectionnées "
-                         "pendant la dernière exécution.")

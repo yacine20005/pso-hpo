@@ -99,13 +99,13 @@ The repository is organized in a modular, minimal way under `src/pso_hpo/`:
 - `evaluation.py`: CV evaluation, memoized cache (preserving strict budget accounting) and final test on $X_{\text{test}}$;
 - `optimizers.py`: NumPy implementations of `Random Search`, `PSO`, `Pattern Search`, `Hybrid PSO+LS`, plus the `Optuna TPE` wrapper;
 - `benchmark.py`: parallel multi-seed execution (`joblib`), statistics and paired Wilcoxon tests;
-- `plots.py`, `cli.py` and `app.py`: Matplotlib visualization, the `pso-hpo` command-line interface and the interactive Streamlit application (live demo and benchmark explorer).
+- `plots.py`, `cli.py` and `app.py`: Matplotlib visualization, the `pso-hpo` command-line interface and a Streamlit viewer for saved results, without model training.
 
 ---
 
 ## 4. Experimental protocol and results
 
-This section first presents the initial campaign with 120 calls and ten seeds, then a revised pilot with chronological F1 validation and ablations. The `results/` files hold the initial campaign; `results/revised/` contains the quick pilot. Scores from the two campaigns are not directly comparable: budget and F1 validation differ.
+This section presents the initial campaign, the revised pilot and the 120-call ablation study. The `results/`, `results/revised/` and `results/extended/` directories hold these three campaigns respectively. F1 scores from the initial and revised campaigns are not directly comparable because their folds differ; the pilot also has a smaller budget.
 
 ### 4.1 Initial campaign — protocol
 
@@ -206,11 +206,34 @@ The difference is "hybrid minus competitor" in CV accuracy points; a positive va
 | | PSO + final polish | 0.000 | [0.000; 0.000] | 1.000 | 1.000 |
 | | Optuna | −0.051 | [−0.455; 0.227] | 1.000 | 1.000 |
 
-This pilot **is not statistical evidence**: three seeds give very uninformative intervals and tests. Moreover, with 30 calls, the hybrid PSO's main budget is 14 calls after the initial evaluation of 12 particles. Stagnation-triggered local search therefore did not fire in any of the nine runs concerned; the "full hybrid" and "final polish" scores are identical. This short test validates the experimental pipeline and shows the importance of polishing, but **cannot estimate the contribution of stagnation-triggered local search**. The long protocol with 120 calls is needed to answer that question.
+This pilot **is not statistical evidence**: three seeds give very uninformative intervals and tests. With 30 calls, the hybrid PSO's main budget is 14 calls, including 12 for initialization. Stagnation-triggered local search did not fire in any of the nine hybrid runs; the "full hybrid" and "final polish" scores are identical. This short test validates the experimental pipeline, but **cannot estimate the contribution of stagnation-triggered local search**. The following study uses 120 calls.
 
 Traces, dependency versions, seeds, parameters and SHA-256 checksums of the input files are recorded in `results/revised/*/runs.json`.
 
-### 4.5 Result visualizations
+### 4.5 Ablation study with 120 calls
+
+The `results/extended/` study compares four PSO variants on each of the three datasets, using ten paired seeds (`0..9`) and 120 calls per run, for 120 runs total. F1 uses the pilot's chronological windows and the 2024 test; Vehicle and Car use stratified folds. Random Search and Optuna are not part of this campaign. Times were measured with ten parallel jobs and do not isolate the causes of runtime differences.
+
+| Dataset | Method | Mean CV accuracy ± std | Mean test accuracy ± std | Mean time (s) | Mean unique evals |
+| :--- | :--- | :---: | :---: | ---: | ---: |
+| Vehicle | PSO | 84.97 ± 0.36% | 83.94 ± 1.86% | 81.6 | 120.0 |
+| | PSO + stagnation LS | 85.19 ± 0.28% | 84.65 ± 2.06% | 70.2 | 106.1 |
+| | PSO + final polish | 85.15 ± 0.41% | 83.47 ± 1.76% | 75.6 | 115.9 |
+| | Full hybrid | 85.21 ± 0.41% | 84.35 ± 2.42% | 65.5 | 103.3 |
+| Car | PSO | 99.85 ± 0.08% | 100.00 ± 0.00% | 68.0 | 120.0 |
+| | PSO + stagnation LS | 99.84 ± 0.10% | 99.97 ± 0.09% | 68.1 | 115.6 |
+| | PSO + final polish | 99.86 ± 0.07% | 100.00 ± 0.00% | 68.2 | 116.2 |
+| | Full hybrid | 99.82 ± 0.11% | 99.94 ± 0.12% | 63.5 | 110.0 |
+| F1 | PSO | 79.02 ± 0.26% | 84.38 ± 0.55% | 66.7 | 120.0 |
+| | PSO + stagnation LS | 79.05 ± 0.20% | 84.15 ± 0.39% | 58.9 | 111.4 |
+| | PSO + final polish | 79.02 ± 0.26% | 84.34 ± 0.52% | 63.0 | 115.6 |
+| | Full hybrid | 79.05 ± 0.19% | 84.20 ± 0.36% | 56.8 | 108.6 |
+
+The baseline MLP scores 78.82%, 97.40% and 84.97% on the Vehicle, Car and F1 test sets respectively; it is evaluated once. Stagnation-triggered local search occurs in 10/10 hybrid runs on Vehicle, 8/10 on Car and 8/10 on F1; the same counts apply to the variant without final polish. An intervention does not necessarily improve the solution.
+
+The nine Wilcoxon tests are paired by seed and corrected together with Holm: all adjusted values are **1.0**. Against pure PSO, the hybrid's mean CV differences are +0.236, −0.029 and +0.038 percentage points on Vehicle, Car and F1 respectively (nominal $p$ values: 0.148, 0.406 and 0.625). The 95% paired bootstrap intervals and other comparisons are in `results/extended/wilcoxon.csv`: they are not adjusted for multiple comparisons, and any disagreement with Wilcoxon is not confirmation. **No statistically significant superiority is established**; non-significance does not demonstrate equivalence. Ten seeds remain a limited sample.
+
+### 4.6 Result visualizations
 
 #### Initial campaign
 
@@ -225,6 +248,12 @@ Traces, dependency versions, seeds, parameters and SHA-256 checksums of the inpu
 ![Convergence on Vehicle Silhouettes in the revised pilot](../results/revised/figures/convergence_vehicle.png)
 
 ![Generalization on the revised pilot's test sets](../results/revised/figures/test_generalization.png)
+
+#### Ablation study with 120 calls
+
+![Convergence of the four PSO variants on Vehicle](../results/extended/figures/convergence_vehicle.png)
+
+![Diversity and local searches on F1 in the ablation study](../results/extended/figures/exploration_exploitation_f1.png)
 
 ---
 
@@ -258,17 +287,17 @@ CV on shuffled folds therefore does not guarantee a better score on a future sea
 
 ### 5.5 Limitations of the ablation pilot
 
-On Vehicle, the full version and the final-polish-only variant obtain identical results over three seeds. The same holds on Car and F1. The "stagnation local search" variant triggered no search in the pilot, because 30 calls do not leave PSO enough iterations. The observed gains therefore cannot be attributed to this part of the hybridization. The run with 120 calls and at least 30 seeds, documented in the README under `results/extended/`, is the recommended next step if computing time allows.
+In the 30-call pilot, stagnation search did not trigger and the hybrid matches the final-polish variant. At 120 calls (§4.5), it does trigger, but the comparisons across ten seeds still do not establish a statistically significant advantage. A larger, independent campaign is needed to estimate the effects more precisely.
 
 ---
 
 ## 6. Conclusion and future work
 
-This project delivers an automatic hyperparameter optimization tool (`pso-hpo`) combining **decreasing-inertia PSO** and **adaptive local search**, evaluated on three datasets. The initial campaign with 120 calls and ten seeds suggests tuning gains over the default MLP, but does not establish general superiority of the hybrid over PSO or Optuna. The revised pilot adds chronological F1 folds, ablations and statistical correction, but its three seeds and reduced budget do not allow firm conclusions; in particular, it did not trigger stagnation-based local search. Both campaigns are kept separate to distinguish these findings.
+This project delivers an automatic hyperparameter optimization tool (`pso-hpo`) combining **decreasing-inertia PSO** and **adaptive local search**, evaluated on three datasets. The initial campaign suggests gains over the default MLP but does not establish general superiority over PSO or Optuna. The 120-call, ten-seed ablation uses chronological F1 validation and triggers stagnation search, but none of its nine corrected tests establishes superiority of the hybrid. On F1, the hybrid achieves 84.20% mean accuracy on the 2024 test, compared with 84.97% for the baseline MLP. The three campaigns remain separate.
 
 **Future work**:
 
-1. Rerun the ablation with 120 calls and at least 30 seeds so that the stagnation trigger can actually fire and the intervals become informative;
+1. Extend the ablation to at least 30 seeds and additional datasets to better estimate variability;
 2. Extend the F1 evaluation with rolling validation over more seasons while keeping an independent final season;
 3. Extend the objective function to a multi-objective setting (*accuracy* vs *inference time / memory footprint* trade-off for embedded automotive systems, via NSGA-II or multi-objective PSO).
 
@@ -278,8 +307,8 @@ This project delivers an automatic hyperparameter optimization tool (`pso-hpo`) 
 
 1. **State the problem.** Show the five hyperparameters from §2.1; explain why the learning rate is tuned on a logarithmic scale and why layers and batch sizes are discrete. The optimizer minimizes $1-\text{CV accuracy}$, without looking at the test set.
 2. **Explain the hybrid.** Describe how particles follow their personal bests and the global best. In the initial Vehicle campaign, seed `0`, show the local interventions recorded at evaluations 48, 84 and 120. The 30-call pilot does not trigger stagnation search: do not confuse these two demonstrations.
-3. **Show the comparison.** In the application, select the initial campaign to show the benchmark with 120 calls and ten seeds. Then open the "temporal validation + ablation" pilot and explain its six methods, three seeds and warning: the results are exploratory.
-4. **Conclude on F1.** The initial campaign used shuffled CV, while the pilot validates chronologically on 2021–2023 and tests on 2024. The pilot is too short to conclude superiority; mainly, it shows that a small budget is not enough to test the memetic trigger.
+3. **Show the comparison.** In the application, select “Ablation PSO”: compare the four variants at 120 calls, show their scores and inspect the recorded local interventions. The initial campaign retains Random Search and Optuna separately.
+4. **Conclude on F1.** The ablation validates chronologically on 2021–2023 and tests on 2024. Its hybrid achieves a mean of 84.20% against 84.97% for the baseline; the corrected tests do not establish superiority. The app only reads saved results.
 
 ---
 

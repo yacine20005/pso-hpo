@@ -34,18 +34,27 @@ def test_local_search_trace_marks_the_end_of_each_intervention() -> None:
     assert app.dataframe[1].value["Fin à l’évaluation"].tolist() == [48, 84, 120]
 
 
-def test_live_result_survives_rerun_and_empty_submission() -> None:
-    app = AppTest.from_file(str(APP), default_timeout=30).run()
-    app.multiselect(key="live_methods").set_value(["random"])
-    app.button(key="live_submit").click().run()
-    assert not app.exception
-    assert app.dataframe[-1].value["Configurations uniques"].tolist() == ["20/20"]
+def test_extended_campaign_uses_saved_results_without_training(monkeypatch) -> None:
+    from sklearn.neural_network import MLPClassifier
 
-    app.multiselect(key="live_methods").set_value([])
-    app.button(key="live_submit").click().run()
+    def forbidden(*args, **kwargs):
+        raise AssertionError("The results viewer must not train or predict")
+
+    monkeypatch.setattr(MLPClassifier, "fit", forbidden)
+    monkeypatch.setattr(MLPClassifier, "predict", forbidden)
+    app = AppTest.from_file(str(APP), default_timeout=20).run()
+    campaign = "Ablation PSO · 10 graines · 120 appels"
+    assert campaign in app.selectbox(key="benchmark_campaign").options
+    app.selectbox(key="benchmark_campaign").select(campaign).run()
+    app.selectbox(key="bench_ds_view").select("f1").run()
+    app.toggle(key="inspect_local_search").set_value(True).run()
+
     assert not app.exception
-    assert any("au moins une méthode" in err.value for err in app.error)
-    assert app.dataframe[-1].value["Configurations uniques"].tolist() == ["20/20"]
+    assert [metric.value for metric in app.metric[:2]] == ["84.20%", "84.97%"]
+    assert len(app.dataframe[0].value) == 4
+    assert "Après stagnation" in app.dataframe[1].value["Phase"].values
+    assert any("validation chronologique expansive" in item.value for item in app.caption)
+    assert not app.button
 
 
 def test_revised_campaign_shows_chronological_f1_ablation() -> None:

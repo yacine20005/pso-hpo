@@ -27,7 +27,7 @@ best run, not the mean. Wilcoxon p-values are nominal (no multiplicity adjustmen
 they are exploratory and do not establish superiority over PSO alone.
 
 **Highlights:**
-- **Fastest wall-clock runtime in the initial campaign**: `64.1s` (`vehicle`), `62.8s` (`car`), `61.2s` (`f1`) — up to **41% faster than Random Search** due to converging away from expensive architectures and memoizing revisited discrete grid points (`103–110` unique evaluations per `120` budget calls).
+- **Fastest measured runtime in the initial campaign**: `64.1s` (`vehicle`), `62.8s` (`car`), `61.2s` (`f1`) — up to **41% faster than Random Search**. The cache and training costs were not isolated as causes (`103–110` unique evaluations per `120` budget calls).
 - **Stronger generalization on non-linear tabular data**: +5.53 percentage points over default `MLPClassifier` on Vehicle Silhouettes and +2.54 points on Car Evaluation.
 - **Generalization on F1**: the initial campaign used shuffled CV and trails the reference MLP on 2024 (`84.09%` vs `84.97%`). The revised pilot adds chronological CV, but is too small to establish whether it improves generalization.
 
@@ -66,6 +66,22 @@ hybrid therefore matches the final-polish ablation. Treat this as a pipeline che
 evidence that the full hybrid is superior. The stronger planned experiment is 30 seeds
 with 120 calls per method; it takes substantially longer.
 
+## PSO ablation (120 calls × 10 runs)
+
+The completed [ablation campaign](results/extended/summary.csv) compares four PSO variants
+using seeds 0–9 on each dataset. F1 uses chronological validation; Random Search and
+Optuna were not rerun in this campaign. Mean accuracy is shown below:
+
+| Dataset | Method | CV | Test |
+| :--- | :--- | ---: | ---: |
+| Vehicle | PSO / stagnation LS / final polish / full hybrid | 84.97 / 85.19 / 85.15 / 85.21% | 83.94 / 84.65 / 83.47 / 84.35% |
+| Car | PSO / stagnation LS / final polish / full hybrid | 99.85 / 99.84 / 99.86 / 99.82% | 100.00 / 99.97 / 100.00 / 99.94% |
+| F1 | PSO / stagnation LS / final polish / full hybrid | 79.02 / 79.05 / 79.02 / 79.05% | 84.38 / 84.15 / 84.34 / 84.20% |
+
+Stagnation search triggered in 10/10, 8/10 and 8/10 hybrid runs on Vehicle, Car and F1.
+All nine Holm-adjusted p-values are 1.0; this does not establish superiority or
+equivalence. The default MLP scores 84.97% on F1's 2024 test. Ten seeds are still limited.
+
 ---
 
 ## Method & Design Choices
@@ -103,13 +119,13 @@ uv run pso-hpo benchmark --quick \
   --n-jobs 6 --out-dir results/revised
 uv run pso-hpo plot --results-dir results/revised
 
-# 5. For stronger inference, extend to 30 seeds and 120 calls (long-running)
+# 5. For stronger inference, run 30 seeds and 120 calls in a NEW directory (long-running)
 uv run pso-hpo benchmark \
   --methods random pso pso_ls_stagnation pso_final_polish hybrid optuna \
-  --max-evals 120 --runs 30 --n-jobs 6 --out-dir results/extended
-uv run pso-hpo plot --results-dir results/extended
+  --max-evals 120 --runs 30 --n-jobs 6 --out-dir results/extended_30
+uv run pso-hpo plot --results-dir results/extended_30
 
-# 6. Launch the French demo with the bundled benchmark
+# 6. Explore saved results (no model training or prediction)
 uv run streamlit run app.py
 
 # 7. Run the automated test suite & linter
@@ -122,22 +138,21 @@ uv run ruff check .
 
 ## Démo de soutenance
 
-1. Dans **Résultats enregistrés**, ouvrez **Vehicle Silhouettes** : expliquez les paliers de la
+1. Dans **Ablation PSO · 10 graines · 120 appels**, ouvrez **Vehicle Silhouettes** : expliquez les paliers de la
    courbe et le budget commun. Activez **Inspecter les recherches locales**, graine `0` :
    la première intervention se termine à l’évaluation 48 et réduit l’erreur de validation,
    tandis que la suivante ne l’améliore pas. Sur le test réservé, l’hybride gagne **5,53 points**
    face au MLP de référence ; ne confondez pas cette comparaison avec celle face au PSO seul.
 2. Passez à **Formule 1** : le test 2024 contredit le classement suggéré par le gain en validation
    historique de l’hybride face au MLP de référence. Expliquez pourquoi ce test n’a pas servi au réglage.
-3. Lancez **Démo en direct** avec trois méthodes, 20 évaluations et la graine `0`. Ce budget court
-   illustre l’outil ; pour commenter le déclenchement de la recherche locale, ouvrez la figure
-   **Diversité de l’essaim et recherche locale** du benchmark. Aucun recalcul du benchmark ni
-   téléchargement de données n’est nécessaire après installation.
+3. Consultez les tests appariés et la figure **Diversité de l’essaim et recherche locale**.
+   L’application lit uniquement les fichiers enregistrés : aucun entraînement, aucune prédiction
+   ni aucun téléchargement de données ne sont lancés.
 
 ## Repository Structure
 
 ```text
-├── app.py                     # Streamlit : benchmark interactif et optimisation en direct
+├── app.py                     # Streamlit : exploration des résultats enregistrés
 ├── data/                      # Offline-ready automotive & F1 CSV datasets
 ├── scripts/prepare_data.py    # Data download & anti-leakage F1 feature engineering
 ├── scripts/build_report.sh    # Markdown report + AI annex -> PDF (pandoc + headless Chrome)
@@ -150,6 +165,6 @@ uv run ruff check .
 │   ├── plots.py               # Matplotlib figure generation
 │   └── cli.py                 # `pso-hpo` CLI entry point
 ├── tests/                     # Unit & integration tests (Sphere/Rastrigin, budget, anti-leakage)
-├── results/                   # Initial benchmark and revised 3-run pilot artifacts
-└── report/                    # French academic report (Master 1 CSSD, Université Paris 8)
+├── results/                   # Initial benchmark, pilot, and 10-run ablation
+└── report/                    # French and English academic reports
 ```

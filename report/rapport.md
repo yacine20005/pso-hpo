@@ -99,13 +99,13 @@ Le dépôt est structuré de manière modulaire et sobre sous `src/pso_hpo/` :
 - `evaluation.py` : évaluation CV, cache mémoïsé (préservant la comptabilisation stricte du budget) et test final sur $X_{\text{test}}$ ;
 - `optimizers.py` : implémentations NumPy de `Random Search`, `PSO`, `Pattern Search`, `Hybrid PSO+LS`, plus le wrapper `Optuna TPE` ;
 - `benchmark.py` : exécution parallèle multi-graines (`joblib`), statistiques et tests appariés de Wilcoxon ;
-- `plots.py`, `cli.py` et `app.py` : visualisation Matplotlib, interface ligne de commande `pso-hpo` et application interactive Streamlit (démonstration en direct et explorateur de benchmark).
+- `plots.py`, `cli.py` et `app.py` : visualisation Matplotlib, interface ligne de commande `pso-hpo` et application Streamlit d'exploration des résultats enregistrés, sans entraînement de modèle.
 
 ---
 
 ## 4. Protocole expérimental et résultats
 
-Cette section présente d'abord la campagne initiale à 120 appels et dix graines, puis un pilote révisé avec validation F1 chronologique et ablations. Les fichiers `results/` conservent la campagne initiale ; `results/revised/` contient le pilote rapide. Les scores des deux campagnes ne sont pas directement comparables : budget et validation F1 diffèrent.
+Cette section présente la campagne initiale, le pilote révisé et l'étude d'ablation à 120 appels. Les fichiers `results/`, `results/revised/` et `results/extended/` conservent respectivement ces trois campagnes. Les scores F1 des campagnes initiale et révisées ne sont pas directement comparables car leurs plis diffèrent ; le pilote a en outre un budget inférieur.
 
 ### 4.1 Campagne initiale — protocole
 
@@ -206,11 +206,34 @@ L'écart est « hybride moins concurrent » en points d'accuracy CV ; une valeur
 | | PSO + polissage final | 0,000 | [0,000 ; 0,000] | 1,000 | 1,000 |
 | | Optuna | −0,051 | [−0,455 ; 0,227] | 1,000 | 1,000 |
 
-Ce pilote **n'est pas une preuve statistique** : trois graines donnent des intervalles et des tests très peu informatifs. De plus, avec 30 appels, le budget principal du PSO hybride est de 14 appels après l'évaluation initiale de 12 particules. La recherche locale déclenchée par stagnation ne s'est donc déclenchée dans aucun des neuf runs concernés ; les scores « hybride complet » et « polissage final » sont identiques. Ce test court valide la chaîne d'expérimentation et montre l'importance du polissage, mais **ne permet pas d'estimer l'apport de la recherche locale à stagnation**. Le protocole long à 120 appels est nécessaire pour cette question.
+Ce pilote **n'est pas une preuve statistique** : trois graines donnent des intervalles et des tests très peu informatifs. Avec 30 appels, le budget principal du PSO hybride est de 14 appels, dont 12 pour l'initialisation. La recherche locale déclenchée par stagnation ne s'est déclenchée dans aucun des neuf runs hybrides ; les scores « hybride complet » et « polissage final » sont identiques. Ce test court valide la chaîne d'expérimentation, mais **ne permet pas d'estimer l'apport de la recherche locale à stagnation**. L'étude suivante utilise 120 appels.
 
 Les traces, versions des dépendances, graines, paramètres et sommes SHA-256 des fichiers d'entrée sont enregistrés dans `results/revised/*/runs.json`.
 
-### 4.5 Visualisations des résultats
+### 4.5 Étude d'ablation à 120 appels
+
+L'étude `results/extended/` compare quatre variantes PSO sur chacun des trois jeux, avec dix graines appariées (`0..9`) et 120 appels par exécution, soit 120 exécutions. F1 utilise les fenêtres chronologiques du pilote et le test 2024 ; Vehicle et Car utilisent leurs plis stratifiés. Random Search et Optuna ne font pas partie de cette campagne. Les temps sont mesurés en parallèle avec dix tâches et ne permettent pas d'isoler la cause des différences de vitesse.
+
+| Jeu | Méthode | Accuracy CV moyenne ± écart-type | Accuracy test moyenne ± écart-type | Temps moyen (s) | Évals uniques moy. |
+| :--- | :--- | :---: | :---: | ---: | ---: |
+| Vehicle | PSO | 84,97 ± 0,36 % | 83,94 ± 1,86 % | 81,6 | 120,0 |
+| | PSO + LS à stagnation | 85,19 ± 0,28 % | 84,65 ± 2,06 % | 70,2 | 106,1 |
+| | PSO + polissage final | 85,15 ± 0,41 % | 83,47 ± 1,76 % | 75,6 | 115,9 |
+| | Hybride complet | 85,21 ± 0,41 % | 84,35 ± 2,42 % | 65,5 | 103,3 |
+| Car | PSO | 99,85 ± 0,08 % | 100,00 ± 0,00 % | 68,0 | 120,0 |
+| | PSO + LS à stagnation | 99,84 ± 0,10 % | 99,97 ± 0,09 % | 68,1 | 115,6 |
+| | PSO + polissage final | 99,86 ± 0,07 % | 100,00 ± 0,00 % | 68,2 | 116,2 |
+| | Hybride complet | 99,82 ± 0,11 % | 99,94 ± 0,12 % | 63,5 | 110,0 |
+| F1 | PSO | 79,02 ± 0,26 % | 84,38 ± 0,55 % | 66,7 | 120,0 |
+| | PSO + LS à stagnation | 79,05 ± 0,20 % | 84,15 ± 0,39 % | 58,9 | 111,4 |
+| | PSO + polissage final | 79,02 ± 0,26 % | 84,34 ± 0,52 % | 63,0 | 115,6 |
+| | Hybride complet | 79,05 ± 0,19 % | 84,20 ± 0,36 % | 56,8 | 108,6 |
+
+Le MLP de référence atteint respectivement 78,82 %, 97,40 % et 84,97 % sur les tests Vehicle, Car et F1 ; il est évalué une seule fois. La recherche locale sur stagnation intervient dans 10/10 runs hybrides sur Vehicle, 8/10 sur Car et 8/10 sur F1 ; ces mêmes nombres valent pour la variante sans polissage final. Les traces ne garantissent pas qu'une intervention améliore nécessairement la solution.
+
+Les neuf tests de Wilcoxon sont appariés par graine et corrigés ensemble par Holm : toutes les valeurs corrigées valent **1,0**. Face au PSO seul, les écarts moyens de CV de l'hybride sont respectivement de +0,236, −0,029 et +0,038 point sur Vehicle, Car et F1 (valeurs $p$ nominales : 0,148, 0,406 et 0,625). Les intervalles bootstrap appariés à 95 % et les autres comparaisons figurent dans `results/extended/wilcoxon.csv` : ils ne sont pas corrigés pour comparaisons multiples et leur désaccord éventuel avec Wilcoxon ne constitue pas une confirmation. **Aucune supériorité statistiquement significative n'est établie**, et l'absence de significativité ne démontre pas l'équivalence. Dix graines restent une taille limitée.
+
+### 4.6 Visualisations des résultats
 
 #### Campagne initiale
 
@@ -225,6 +248,12 @@ Les traces, versions des dépendances, graines, paramètres et sommes SHA-256 de
 ![Convergence sur Vehicle Silhouettes dans le pilote révisé](../results/revised/figures/convergence_vehicle.png)
 
 ![Généralisation sur les jeux de test du pilote révisé](../results/revised/figures/test_generalization.png)
+
+#### Étude d'ablation à 120 appels
+
+![Convergence des quatre variantes PSO sur Vehicle](../results/extended/figures/convergence_vehicle.png)
+
+![Diversité et recherches locales sur F1 dans l'étude d'ablation](../results/extended/figures/exploration_exploitation_f1.png)
 
 ---
 
@@ -258,17 +287,17 @@ La CV sur des plis mélangés ne garantit donc pas un meilleur score sur une sai
 
 ### 5.5 Limites du pilote d'ablation
 
-Sur Vehicle, la version complète et la variante avec seul polissage final obtiennent les mêmes résultats sur trois graines. Sur Car et F1, c'est également le cas. La variante « recherche locale à stagnation » n'a déclenché aucune recherche dans le pilote, car 30 appels ne laissent pas assez d'itérations au PSO. Les gains constatés ne permettent donc pas d'attribuer un effet à cette partie de l'hybridation. Le lancement à 120 appels et au moins 30 graines, documenté dans le README sous `results/extended/`, est la suite recommandée si le temps de calcul le permet.
+Dans le pilote à 30 appels, la recherche sur stagnation ne s'est pas déclenchée et l'hybride reproduit le polissage final. À 120 appels (§4.5), elle se déclenche effectivement, mais les comparaisons sur dix graines ne permettent toujours pas d'établir un avantage statistique. Une campagne plus large et indépendante serait nécessaire pour mieux estimer les effets.
 
 ---
 
 ## 6. Conclusion et perspectives
 
-Ce projet livre un outil d'optimisation automatique des hyperparamètres (`pso-hpo`) combinant **PSO à inertie décroissante** et **recherche locale adaptative**, évalué sur trois jeux. La campagne initiale à 120 appels et dix graines suggère des gains de réglage face au MLP par défaut, mais n'établit pas de supériorité générale de l'hybride sur PSO ou Optuna. Le pilote révisé ajoute des plis F1 chronologiques, des ablations et une correction statistique, mais ses trois graines et son budget réduit n'autorisent pas de conclusion ferme ; en particulier, il n'a pas déclenché la recherche locale sur stagnation. Les deux campagnes sont conservées séparément pour distinguer ces constats.
+Ce projet livre un outil d'optimisation automatique des hyperparamètres (`pso-hpo`) combinant **PSO à inertie décroissante** et **recherche locale adaptative**, évalué sur trois jeux. La campagne initiale suggère des gains face au MLP par défaut, sans établir de supériorité générale sur PSO ou Optuna. L'étude d'ablation à 120 appels et dix graines utilise une validation F1 chronologique et déclenche la recherche sur stagnation, mais aucun de ses neuf tests corrigés ne démontre de supériorité de l'hybride. Sur F1, l'hybride obtient 84,20 % en moyenne sur le test 2024, contre 84,97 % pour le MLP de référence. Les trois campagnes restent distinctes.
 
 **Perspectives d'évolution** :
 
-1. Relancer l'ablation sur 120 appels et au moins 30 graines afin que le déclenchement sur stagnation puisse réellement se produire et que les intervalles deviennent informatifs ;
+1. Étendre l'ablation à au moins 30 graines et à d'autres jeux pour mieux estimer la variabilité ;
 2. Étendre l'évaluation F1 par une validation glissante sur davantage de saisons et conserver une saison finale indépendante ;
 3. Étendre la fonction objectif au cadre multi-objectif (compromis *Accuracy* vs *temps d'inférence / taille mémoire* pour systèmes embarqués automobiles via NSGA-II ou PSO multi-objectif).
 
@@ -278,8 +307,8 @@ Ce projet livre un outil d'optimisation automatique des hyperparamètres (`pso-h
 
 1. **Poser le problème.** Montrer les cinq hyperparamètres du §2.1 ; expliquer pourquoi le taux d'apprentissage se règle sur une échelle logarithmique et pourquoi les couches et les lots sont discrets. L'optimiseur minimise $1-\text{accuracy CV}$, sans consulter le test.
 2. **Expliquer l'hybride.** Décrire comment les particules suivent leurs meilleurs points personnels et le meilleur point global. Dans la campagne initiale Vehicle, graine `0`, montrer les interventions locales enregistrées aux évaluations 48, 84 et 120. Le pilote de 30 appels ne déclenche pas la recherche sur stagnation : ne pas confondre ces deux démonstrations.
-3. **Montrer la comparaison.** Dans l'application, choisir la campagne initiale pour montrer le benchmark à 120 appels et dix graines. Puis ouvrir le pilote « validation temporelle + ablation » et expliquer ses six méthodes, ses trois graines et son avertissement : les résultats sont exploratoires.
-4. **Conclure sur F1.** La campagne initiale utilisait une CV mélangée, tandis que le pilote valide chronologiquement 2021–2023 et teste sur 2024. Le pilote est trop court pour conclure à une supériorité ; il montre surtout qu'un faible budget ne suffit pas à tester le déclenchement mémétique.
+3. **Montrer la comparaison.** Dans l'application, choisir « Ablation PSO » : comparer les quatre variantes à 120 appels, afficher leurs scores et inspecter les interventions locales enregistrées. La campagne initiale conserve Random Search et Optuna séparément.
+4. **Conclure sur F1.** L'ablation valide chronologiquement 2021–2023 et teste sur 2024. Son hybride obtient 84,20 % en moyenne contre 84,97 % pour la référence ; les tests corrigés ne démontrent pas de supériorité. L'application consulte uniquement des résultats enregistrés.
 
 ---
 
