@@ -2,6 +2,7 @@
 
 **Université Paris 8 — UFR MITSIC — ITN Department — Master 1 CSSD**  
 **Course: Optimization and Decision Theory — Project no. 11**  
+**Student: Yacine HAMADOUCHE**  
 **Deliverable: automatic hyperparameter optimization tool (`pso-hpo`)**
 
 This report addresses topic 11: tuning hyperparameters with PSO and local search (*Projet.pdf*, pp. 9–10). The protocol follows the general criteria on pp. 12–13: best solution and mean, runtime, convergence, stability, and exploration/exploitation, compared under identical conditions.

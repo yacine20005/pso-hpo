@@ -2,6 +2,7 @@
 
 **Université Paris 8 — UFR MITSIC — Département ITN — Master 1 CSSD**  
 **Unité d'enseignement : Optimisation et Théorie de la Décision — Projet n° 11**  
+**Étudiant : Yacine HAMADOUCHE**  
 **Livrable : Outil d'optimisation automatique des hyperparamètres (`pso-hpo`)**
 
 Le sujet 11 traité ici est le réglage d'hyperparamètres par PSO et recherche locale (*Projet.pdf*, p. 9–10). Le protocole suit les critères généraux des p. 12–13 : meilleure solution et moyenne, temps, convergence, stabilité et exploration/exploitation, comparés à conditions identiques.

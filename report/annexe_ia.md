@@ -1,11 +1,10 @@
-# Annexe B — Déclaration d'utilisation de l'intelligence artificielle
+# Annexe — Déclaration transparente d'utilisation de l'intelligence artificielle
 
 Conformément aux consignes du document de projet (*Optimisation et Théorie de la Décision*, Master 1 CSSD, Université Paris 8, p. 1), cette annexe détaille de manière transparente le recours aux outils d'intelligence artificielle au cours de ce projet.
 
 ## 1. Outil utilisé
 
 - **Outil** : Google Antigravity (assistant de développement et de planification basé sur le modèle Gemini).
-- **Outil** : GitHub Copilot (Copilot SDK dans VS Code), utilisé pour reprendre le code, l'application, les expériences et les rapports en français et en anglais.
 
 ## 2. Identification des parties concernées et nature de l'utilisation
 
