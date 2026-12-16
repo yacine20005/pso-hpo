@@ -22,7 +22,7 @@
 \setbeamertemplate{footline}{%
   \leavevmode\hbox to \paperwidth{\hspace{0.7cm}\color{muted}\scriptsize PSO--HPO \quad | \quad Université Paris 8%
   \hfill\insertframenumber{} / \inserttotalframenumber\hspace{0.7cm}}\vspace{0.35cm}}
-\newcommand{\source}[1]{\par\vfill{\tiny\color{muted}#1}}
+\newcommand{\source}[1]{\par\vfill}
 \setlength{\tabcolsep}{6pt}
 
 \title{Optimiser les hyperparamètres\\par PSO et recherche locale}
@@ -85,26 +85,6 @@
   \source{Source : rapport, section 2.1.}
 \end{frame}
 
-\begin{frame}{Du cours d'optimisation au projet}
-  \begin{columns}[T,onlytextwidth]
-    \column{0.47\textwidth}
-    {\large\bfseries Dans les supports du cours}\par\vspace{0.2cm}
-    \begin{itemize}
-      \item Minimum, optima locaux et métaheuristiques.
-      \item TP PSO : particules, vitesse, meilleurs points et fonctions tests.
-      \item TP gradient : descente par dérivée et influence du point initial.
-    \end{itemize}
-    \column{0.49\textwidth}
-    {\large\bfseries Adaptations du projet}\par\vspace{0.2cm}
-    \begin{itemize}
-      \item Les positions représentent cinq réglages du MLP.
-      \item Le score vient d'une validation croisée, pas d'une formule simple.
-      \item Recherche locale, réinjection et ablations complètent le PSO.
-    \end{itemize}
-  \end{columns}
-  \source{Sources : cours Métaheuristiques, p.~1 ; TP PSO, p.~1--2 ; Gradient et moindres carrés, p.~1--2 ; rapport, sections 1--2.}
-\end{frame}
-
 \begin{frame}{Notre variante PSO : la règle du TP adaptée}
   \begin{block}{Déplacement d'une particule}
     \centering
@@ -137,7 +117,7 @@
   \end{columns}
   \vspace{0.3cm}
   \begin{block}{Budget partagé}
-    Jusqu'à 12 appels par recherche locale et 16 pour le polissage, inclus dans le plafond total.
+    Jusqu'à 12 appels par recherche locale et 16 pour le polissage, inclus dans le plafond total ; le cache compte aussi.
   \end{block}
   \source{Sources : optimizers.py ; rapport, sections 2.3 et 4.1. Même un accès au cache est compté.}
 \end{frame}
@@ -178,7 +158,7 @@
   \end{center}
   \begin{itemize}
     \item F1 : CV stratifiée mélangée sur 2018--2023, test sur 2024.
-    \item Sur Vehicle, hybride : $84{,}35 \pm 2{,}42$ \% ; MLP par défaut : 78,82 \% (une évaluation).
+    \item Vehicle : hybride $84{,}35 \pm 2{,}42$ \% (écart-type) ; MLP par défaut : 78,82 \% (une évaluation).
     \item Ces résultats ne montrent pas une supériorité générale de l'hybride.
   \end{itemize}
   \source{Sources : results/summary.csv ; rapport, sections 4.1--4.3. Écart-type sur 10 graines.}
@@ -206,20 +186,21 @@
   \source{Sources : results/extended/summary.csv, wilcoxon.csv ; rapport, section 4.5.}
 \end{frame}
 
-\begin{frame}{Convergence : exemple sur Vehicle}
+\begin{frame}{Hybride : recherche locale et essaim sur F1}
   \begin{columns}[T,onlytextwidth]
-    \column{0.65\textwidth}
+    \column{0.70\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{../results/extended/figures/convergence_vehicle.png}
-    \column{0.32\textwidth}
+    \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{../results/extended/figures/exploration_exploitation_f1.png}
+    \column{0.28\textwidth}
     \vspace{0.25cm}
-    \begin{itemize}
-      \item Meilleure erreur de validation au fil des appels.
-      \item Comparaison des quatre variantes PSO.
-      \item Les paliers signalent des périodes sans amélioration du meilleur score.
+    \begin{itemize}\small
+      \item Bleu, axe gauche : diversité de l'essaim.
+      \item Orange, axe droit : meilleure erreur CV.
+      \item Vert : fin d'une recherche locale qui a amélioré la solution.
+      \item Une seule exécution : graine 0.
     \end{itemize}
   \end{columns}
-  \source{Source : results/extended/figures/convergence\_vehicle.png ; rapport, section 4.6.}
+  \source{Source : results/extended/figures/exploration\_exploitation\_f1.png ; rapport, section 4.6.}
 \end{frame}
 
 \begin{frame}{F1 : mieux valider ne garantit pas mieux généraliser}
