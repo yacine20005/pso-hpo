@@ -255,6 +255,8 @@ def run_hybrid_pso_ls(
     _validate_particle_count(n_particles)
     if stagnation_patience is not None and stagnation_patience <= 0:
         raise ValueError("stagnation_patience must be positive or None")
+    if ls_budget <= 0:
+        raise ValueError("ls_budget must be greater than 0")
     if final_polish_budget < 0:
         raise ValueError("final_polish_budget must not be negative")
     t0 = time.perf_counter()

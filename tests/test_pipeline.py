@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from pso_hpo.datasets import load_dataset
-from pso_hpo.evaluation import HPOObjective
+from pso_hpo.evaluation import HPOObjective, evaluate_default_baseline, evaluate_on_test
 from pso_hpo.search_space import MLP_SEARCH_SPACE
 
 
@@ -53,3 +53,30 @@ def test_objective_cache_preserves_budget_accounting() -> None:
     assert 0.0 <= z1 <= 1.0
     assert obj.total_calls == 2
     assert obj.unique_evals == 1
+
+
+def test_f1_preserves_temporal_splits_even_with_explicit_cv_folds() -> None:
+    bundle = load_dataset("f1")
+    assert bundle.cv_splits is not None
+
+    obj = HPOObjective(bundle, MLP_SEARCH_SPACE, cv_folds=3, eval_seed=42)
+    assert len(obj._splits) == len(bundle.cv_splits)
+    for (tr_got, va_got), (tr_exp, va_exp) in zip(obj._splits, bundle.cv_splits, strict=True):
+        assert np.array_equal(tr_got, tr_exp)
+        assert np.array_equal(va_got, va_exp)
+
+    with pytest.raises(ValueError, match="fixed temporal CV splits"):
+        HPOObjective(bundle, MLP_SEARCH_SPACE, cv_folds=5, eval_seed=42)
+
+    with pytest.raises(ValueError, match="fixed temporal CV splits"):
+        evaluate_default_baseline(bundle, cv_folds=5)
+
+
+def test_evaluate_on_test_returns_expected_metrics() -> None:
+    bundle = load_dataset("vehicle")
+    params = MLP_SEARCH_SPACE.decode(np.array([0.5, 0.5, 0.5, 0.5, 0.5]))
+    metrics = evaluate_on_test(bundle, params, seed=42)
+    assert set(metrics) == {"test_accuracy", "test_f1_macro", "fit_time_s"}
+    assert 0.0 <= metrics["test_accuracy"] <= 1.0
+    assert 0.0 <= metrics["test_f1_macro"] <= 1.0
+    assert metrics["fit_time_s"] >= 0.0

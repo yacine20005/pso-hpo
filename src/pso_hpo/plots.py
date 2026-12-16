@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from pso_hpo.benchmark import _pad_histories
 from pso_hpo.search_space import MLP_SEARCH_SPACE
 
 METHOD_LABELS = {
@@ -80,7 +81,7 @@ def plot_convergence(payload: dict[str, Any], fig_dir: Path) -> Path:
     fig, ax = plt.subplots(figsize=(7.6, 4.6))
     for method in methods:
         m_runs = [r for r in runs if r["method"] == method]
-        hist = np.array([r["eval_history"] for r in m_runs], dtype=float)
+        hist = _pad_histories([r["eval_history"] for r in m_runs])
         evals = np.arange(1, hist.shape[1] + 1)
         mean = hist.mean(axis=0)
         std = hist.std(axis=0, ddof=1) if hist.shape[0] > 1 else np.zeros_like(mean)
@@ -141,10 +142,17 @@ def plot_boxplots(all_payloads: list[dict[str, Any]], fig_dir: Path) -> Path:
                 zorder=3,
             )
 
-        ax.axhline(payload["baseline"]["val_error"], color="#222222", linestyle=":", linewidth=1.2)
+        ax.axhline(
+            payload["baseline"]["val_error"],
+            color="#222222",
+            linestyle=":",
+            linewidth=1.3,
+            label=f"Default MLP ({payload['baseline']['val_error']:.4f})",
+        )
         ax.set_title(DATASET_TITLES.get(ds, ds))
         ax.set_ylabel("Final Validation Error Z(x)")
         ax.tick_params(axis="x", rotation=25, labelsize=8)
+        ax.legend(loc="upper right", fontsize=7.5)
 
     fig.suptitle("Final Validation Error Distribution Across Independent Runs", y=1.02, fontsize=12)
     fig.tight_layout()
@@ -193,12 +201,21 @@ def plot_exploration_exploitation(payload: dict[str, Any], fig_dir: Path) -> Pat
         label="Best Validation Error Z(x) (Exploitation)",
     )
 
-    ls_plotted = False
+    ls_improved_plotted = False
+    ls_noop_plotted = False
     for ev in rep.get("local_search_events", []):
+        end_idx = int(ev["eval_idx"])
+        used = max(1, int(ev.get("evals_used", 1)))
+        start_idx = max(1, end_idx - used + 1)
         if ev.get("improved"):
-            lbl = "Pattern Search Improved gbest" if not ls_plotted else None
-            ax_div.axvline(ev["eval_idx"], color="#009E73", linestyle="--", alpha=0.75, linewidth=1.3, label=lbl)
-            ls_plotted = True
+            span_lbl = "Local search episode (improved gbest)" if not ls_improved_plotted else None
+            ax_div.axvspan(start_idx, end_idx, color="#009E73", alpha=0.14, label=span_lbl)
+            ax_div.axvline(end_idx, color="#009E73", linestyle="--", alpha=0.8, linewidth=1.3)
+            ls_improved_plotted = True
+        else:
+            span_lbl = "Local search episode (no improvement)" if not ls_noop_plotted else None
+            ax_div.axvspan(start_idx, end_idx, color="#6B7280", alpha=0.14, label=span_lbl)
+            ls_noop_plotted = True
 
     ax_div.set_xlabel("Objective Evaluations")
     ax_div.set_ylabel("Mean Particle Distance to Centroid in [0, 1]^d", color="#0072B2")
@@ -210,14 +227,16 @@ def plot_exploration_exploitation(payload: dict[str, Any], fig_dir: Path) -> Pat
 
     lines = l1 + l2
     labels = [line.get_label() for line in lines]
-    if ls_plotted:
-        handles, h_labels = ax_div.get_legend_handles_labels()
-        for h, hl in zip(handles, h_labels):
-            if hl == "Pattern Search Improved gbest":
-                lines.append(h)
-                labels.append(hl)
-                break
-    ax_div.legend(lines, labels, loc="upper right", fontsize=8.5)
+    wanted = {
+        "Local search episode (improved gbest)",
+        "Local search episode (no improvement)",
+    }
+    handles, h_labels = ax_div.get_legend_handles_labels()
+    for h, hl in zip(handles, h_labels):
+        if hl in wanted and hl not in labels:
+            lines.append(h)
+            labels.append(hl)
+    ax_div.legend(lines, labels, loc="upper right", fontsize=8.2)
     fig.tight_layout()
 
     out = fig_dir / f"exploration_exploitation_{ds}.png"
@@ -308,7 +327,11 @@ def plot_test_generalization(summary_df: pd.DataFrame, fig_dir: Path) -> Path:
     ax.set_xticks(x)
     ax.set_xticklabels([DATASET_TITLES.get(d, d) for d in datasets])
     ax.set_ylabel("Untouched X_test Accuracy")
-    ax.set_ylim(max(0.5, float(summary_df["mean_test_acc"].min()) - 0.08), 1.04)
+    min_acc = min(
+        float(summary_df["mean_test_acc"].min()),
+        float(summary_df["baseline_test_acc"].min()),
+    )
+    ax.set_ylim(max(0.5, min_acc - 0.06), 1.04)
     ax.set_title("Generalization Performance on Untouched Test Sets (Mean ± 1 Std)", pad=28)
     ax.legend(
         loc="upper center",

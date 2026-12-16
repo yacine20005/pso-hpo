@@ -1,8 +1,13 @@
-"""One-shot data preparation script for the three automotive/motorsport datasets."""
+"""One-shot data preparation script for the three automotive/motorsport datasets.
+
+Note: Exact SHA-256 checksums of the archived CSV snapshots are recorded in
+`results/extended/*/runs.json`. Override `F1DB_ZIP_URL` to pin a specific F1DB tag.
+"""
 
 from __future__ import annotations
 
 import io
+import os
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -11,7 +16,10 @@ import pandas as pd
 from sklearn.datasets import fetch_openml
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
-F1DB_ZIP_URL = "https://github.com/f1db/f1db/releases/latest/download/f1db-csv.zip"
+F1DB_ZIP_URL = os.environ.get(
+    "F1DB_ZIP_URL",
+    "https://github.com/f1db/f1db/releases/latest/download/f1db-csv.zip",
+)
 
 
 def prepare_vehicle_silhouettes() -> Path:

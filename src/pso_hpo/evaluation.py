@@ -29,7 +29,12 @@ class HPOObjective:
         self.space = space
         self.cv_folds = cv_folds if cv_folds is not None else bundle.default_cv_folds
         self.eval_seed = eval_seed
-        if cv_folds is None and bundle.cv_splits is not None:
+        if bundle.cv_splits is not None:
+            if cv_folds is not None and cv_folds != len(bundle.cv_splits):
+                raise ValueError(
+                    f"Dataset '{bundle.name}' defines {len(bundle.cv_splits)} fixed temporal CV splits; "
+                    f"cannot override with cv_folds={cv_folds}."
+                )
             self._splits = list(bundle.cv_splits)
         else:
             skf = StratifiedKFold(n_splits=self.cv_folds, shuffle=True, random_state=eval_seed)
@@ -98,7 +103,12 @@ def evaluate_default_baseline(
 ) -> dict[str, float]:
     """Evaluate default MLPClassifier on CV (X_train) and final hold-out X_test."""
     n_splits = cv_folds if cv_folds is not None else bundle.default_cv_folds
-    if cv_folds is None and bundle.cv_splits is not None:
+    if bundle.cv_splits is not None:
+        if cv_folds is not None and cv_folds != len(bundle.cv_splits):
+            raise ValueError(
+                f"Dataset '{bundle.name}' defines {len(bundle.cv_splits)} fixed temporal CV splits; "
+                f"cannot override with cv_folds={cv_folds}."
+            )
         cv: int | list[tuple[np.ndarray, np.ndarray]] = list(bundle.cv_splits)
     else:
         skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)

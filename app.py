@@ -83,9 +83,20 @@ def convergence_chart(
                 "symbolSize": 10,
                 "label": {"show": False},
                 "data": [
-                    {"name": "Fin de recherche locale", "coord": [eval_idx, score]}
-                    for eval_idx, score in zip(
-                        local_events["eval_idx"], local_events["score_after"], strict=True
+                    {
+                        "name": (
+                            "Fin de recherche locale (amélioration)"
+                            if improved
+                            else "Fin de recherche locale (sans gain)"
+                        ),
+                        "coord": [eval_idx, score],
+                        "itemStyle": {"color": "#009E73" if improved else "#6B7280"},
+                    }
+                    for eval_idx, score, improved in zip(
+                        local_events["eval_idx"],
+                        local_events["score_after"],
+                        local_events["improved"],
+                        strict=True,
                     )
                 ],
             }
@@ -94,15 +105,18 @@ def convergence_chart(
         {
             "animation": False,
             "dataset": {"source": table},
-            "grid": {"left": 52, "right": 22, "top": 45, "bottom": 45},
+            "grid": {"left": 58, "right": 22, "top": 45, "bottom": 45},
             "legend": {"type": "scroll", "top": 4},
             "tooltip": {"trigger": "axis", "confine": True, "valueFormatter": "%.4f"},
             "xAxis": {
-                "type": "value", "min": 1, "minInterval": 1, "splitNumber": 4,
+                "type": "value", "min": 1, "max": len(table), "minInterval": 1, "splitNumber": 4,
                 "name": "Évaluations", "nameLocation": "middle", "nameGap": 26,
                 "splitLine": {"show": False},
             },
-            "yAxis": {"type": "value", "scale": True, "splitNumber": 4},
+            "yAxis": {
+                "type": "value", "scale": True, "splitNumber": 4,
+                "name": "Erreur CV", "nameLocation": "middle", "nameGap": 42,
+            },
             "series": series,
         },
         height=290,
@@ -111,7 +125,8 @@ def convergence_chart(
         alt="Meilleure erreur de validation atteinte selon le nombre d’évaluations. "
         "Une courbe plus basse indique une meilleure configuration. "
         "La ligne pointillée représente le MLP de référence sans optimisation."
-        + (" Les losanges indiquent la fin des recherches locales."
+        + (" Les losanges verts indiquent la fin d’une recherche locale ayant amélioré la solution, "
+           "les losanges gris celles sans amélioration."
            if local_events is not None and not local_events.empty else ""),
     )
 
@@ -134,6 +149,8 @@ with st.container():
             set(revised_summary["dataset"]) == set(DATASETS)
             and set(revised_summary["method"]) == expected_methods
             and revised_summary["n_runs"].nunique() == 1
+            and revised_summary["max_evals"].nunique() == 1
+            and all((revised_dir / dataset / "runs.json").is_file() for dataset in DATASETS)
         )
     else:
         revised_complete = False
@@ -202,9 +219,9 @@ with st.container():
                 )
             if row["max_evals"] <= 30 and "pso_ls_stagnation" in dataset_summary["method"].values:
                 st.warning(
-                    "Avec 30 appels, l’essaim n’a que 14 évaluations après son initialisation "
-                    "de 12 particules : pas assez pour atteindre le déclenchement par stagnation. "
-                    "Ce pilote compare surtout le polissage final."
+                    "Avec 30 appels, le budget principal de l’essaim est de 14 évaluations au total "
+                    "(dont 12 pour l’initialisation, soit seulement 2 ensuite) : pas assez pour "
+                    "atteindre le déclenchement par stagnation. Ce pilote compare surtout le polissage final."
                 )
             st.subheader("Convergence à budget égal")
             st.caption("Meilleure erreur de validation (1 − exactitude), moyennée sur les "
@@ -277,12 +294,14 @@ with st.container():
                     events["phase"] = events["phase"].map({
                         "memetic": "Après stagnation", "final_polish": "Affinage final",
                     })
+                    events["improved"] = events["improved"].map({True: "Oui", False: "Non"})
                     st.dataframe(
-                        events.drop(columns="improved").rename(columns={
+                        events.rename(columns={
                             "eval_idx": "Fin à l’évaluation",
                             "phase": "Phase",
                             "score_before": "Erreur avant",
                             "score_after": "Erreur après",
+                            "improved": "Amélioration",
                             "evals_used": "Évaluations consommées",
                         }).round(5),
                         hide_index=True,
@@ -293,6 +312,13 @@ with st.container():
                 wilcoxon_path = active_results_dir / "wilcoxon.csv"
                 if wilcoxon_path.is_file():
                     stats = pd.read_csv(wilcoxon_path)
+                    if (
+                        "hybrid_minus_other_accuracy_pp" not in stats.columns
+                        and {"hybrid_mean_err", "other_mean_err"} <= set(stats.columns)
+                    ):
+                        stats["hybrid_minus_other_accuracy_pp"] = (
+                            stats["other_mean_err"] - stats["hybrid_mean_err"]
+                        ) * 100.0
                     if "holm_p_value" in stats.columns:
                         st.caption(
                             "Différence de précision CV hybride − concurrent, IC bootstrap à 95 % "
@@ -337,7 +363,7 @@ with st.container():
                     f"exploration_exploitation_{ds_view}.png": "Diversité de l’essaim et recherche locale",
                     f"landscape_{ds_view}.png": "Paysage de validation dans l’espace de recherche",
                     "boxplots_comparison.png": "Distribution des erreurs finales par méthode",
-                    "test_generalization.png": "Comparaison entre validation et test pour les trois jeux",
+                    "test_generalization.png": "Généralisation sur les jeux de test réservés (trois jeux)",
                 }
                 available_figures = [
                     figure for figure in figure_labels

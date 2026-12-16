@@ -26,8 +26,8 @@ Mathematically, Hyperparameter Optimization (HPO) is a hard problem for three ma
 - **Random Search (Bergstra & Bengio, 2012)**: instead of discretizing a regular grid (*Grid Search*, which suffers from the curse of dimensionality), uniform (or log-uniform) sampling explores the most influential dimensions more efficiently, but does not exploit the history of past evaluations.
 - **Particle Swarm Optimization (PSO — Kennedy & Eberhart, 1995; Shi & Eberhart, 1998)**: a population-based metaheuristic inspired by collective motion. A decreasing inertia weight is intended to favor exploration early on and convergence toward the best regions later. Clerc & Kennedy (2002) study swarm stability and propose a constriction variant.
 - **Coordinate local search (*Pattern Search* / *Hooke-Jeeves*, 1961)**: a derivative-free exploitation method that probes each coordinate in turn with an adaptive step ($\pm \delta$) and halves the step ($\delta \leftarrow \delta / 2$) when no improvement is found. Unlike continuous gradient methods or Nelder-Mead, it naturally handles discrete steps.
-- **Memetic hybridization (Moscato, 1989; PSO + local search hybridization)**: combining a global population-based metaheuristic (PSO) with local refinement of the current best solution (*Lamarckian* reinjection into the swarm) aims to speed up the exploitation of promising regions.
-- **Bayesian optimization with a *Tree-structured Parzen Estimator* (TPE — Bergstra et al., 2011; Optuna — Akiba et al., 2019)**: the current industry reference for sequential HPO, which probabilistically models promising regions from the history of trials.
+- **Memetic hybridization (Moscato, 1989; Petalas et al., 2007; Lorenzo et al., 2017)**: combining a global population-based metaheuristic (PSO) with local refinement of the current best solution (*Lamarckian* reinjection into the swarm, Petalas et al., 2007) aims to speed up the exploitation of promising regions; Lorenzo et al. (2017) apply PSO directly to neural network hyperparameter selection.
+- **Bayesian optimization with a *Tree-structured Parzen Estimator* (TPE — Bergstra et al., 2011; Optuna — Akiba et al., 2019)**: the current industry reference for sequential HPO, which probabilistically models promising regions from the history of trials. The ML pipeline builds on `scikit-learn` (Pedregosa et al., 2011), and paired comparisons use the Wilcoxon (1945) signed-rank test with Holm (1979) sequential adjustment.
 
 ---
 
@@ -40,36 +40,55 @@ The five hyperparameters tuned for the `MLPClassifier` model cover exactly the v
 | Index $j$ | Hyperparameter | Type | Real domain $\Omega_j$ | Decoding $\phi_j(u_j)$ from $u_j \in [0, 1]$ |
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | `learning_rate_init` ($\eta$) | Continuous log | $[10^{-4},\; 10^{-1}]$ | $10^{-4 + 3 u_1}$ |
-| 2 | `alpha` ($\lambda_{L_2}$) | Continuous log | $[10^{-5},\; 10^{-1}]$ | $10^{-5 + 4 u_2}$ |
+| 2 | `alpha` ($\alpha$) | Continuous log | $[10^{-5},\; 10^{-1}]$ | $10^{-5 + 4 u_2}$ |
 | 3 | `n_layers` ($L$) | Integer (step $1$) | $\{1, 2, 3\}$ | $\text{clip}\big(\text{round}(1 + 2 u_3),\, 1,\, 3\big)$ |
 | 4 | `n_neurons` ($H$) | Integer (step $8$) | $\{16, 24, \dots, 128\}$ | $\text{clip}\big(16 + 8\,\text{round}((112 u_4)/8),\, 16,\, 128\big)$ |
 | 5 | `batch_size` ($B$) | Integer (step $16$) | $\{16, 32, \dots, 256\}$ | $\text{clip}\big(16 + 16\,\text{round}((240 u_5)/16),\, 16,\, 256\big)$ |
 
-Moving particles in the normalized hypercube $u \in [0, 1]^5$ solves two problems: PSO velocities are isotropic across variables with different orders of magnitude, and the logarithmic scale on $\eta$ and $\alpha$ gives $[10^{-4}, 10^{-3}]$ as much search volume as $[10^{-2}, 10^{-1}]$.
+The feasible solution space is the mixed Cartesian product $\Omega = \Omega_1 \times \Omega_2 \times \Omega_3 \times \Omega_4 \times \Omega_5$. Moving particles in the normalized hypercube $u \in [0, 1]^5$ solves two problems: PSO velocities are isotropic across variables with different orders of magnitude, and the logarithmic scale on $\eta$ and $\alpha$ gives $[10^{-4}, 10^{-3}]$ as much search volume as $[10^{-2}, 10^{-1}]$. Note a minor half-cell rounding effect from `round`: for $L$, the middle value $2$ spans $[0.25, 0.75]$ (50% of the volume) versus 25% each for $1$ and $3$, and endpoint values of $H$ and $B$ span half-intervals. The evaluation cache key also rounds decoded floats $\eta$ and $\alpha$ to 6 significant digits (`:.6g`).
 
 ### 2.2 Objective function and constraints
 
-The optimization problem is formulated with bound constraints:
+The optimization problem is formulated with bound, discrete-grid, and budget constraints:
 
 $$\min_{u \in [0, 1]^5} Z(u) = 1 - \frac{1}{K} \sum_{k=1}^{K} \text{Accuracy}_{\text{val}}^{(k)}\big(\phi(u)\big)$$
 
-where the $K$ folds are built exclusively from $X_{\text{train}}$ according to each dataset's protocol: stratified folds for Vehicle and Car, expanding chronological windows for F1 in the revised pilot. A fixed evaluation seed (`eval_seed = 42`) makes $Z(u)$ deterministic for a given configuration. The test set $X_{\text{test}}$ stays strictly isolated until the final evaluation.
+subject to $\phi(u) \in \Omega$, $N_{\text{eval}} \le B_{\max}$ (with $B_{\max} = 120$, cache hits included), and a per-fold effective batch-size safety cap $B_{\text{eff}} = \min\big(B, \max(16, \lfloor 0.9\,n_{\text{train,fold}}\rfloor)\big)$ (inactive on our three datasets where $n_{\text{train,fold}} \ge 540$). The $K$ folds are built exclusively from $X_{\text{train}}$ according to each dataset's protocol: stratified folds for Vehicle and Car, expanding chronological windows for F1 in the revised pilot and ablation study. A fixed evaluation seed (`eval_seed = 42`) makes $Z(u)$ deterministic for a given configuration. The test set $X_{\text{test}}$ stays strictly isolated until the final evaluation.
 
 ### 2.3 PSO equations and hybrid memetic scheme
 
-At each iteration, each particle $i \in \{1, \dots, N\}$ updates its velocity $V_i$ and position $X_i \in [0, 1]^5$ as follows:
+At initialization ($t = 0$), each particle $i \in \{1, \dots, N\}$ is drawn with $X_i^{(0)} \sim \mathcal{U}([0,1]^5)$ and initial velocity $V_i^{(0)} \sim \mathcal{U}([-v_{\max}/2,\, v_{\max}/2]^5) = \mathcal{U}([-0.125,\, 0.125]^5)$, with $P_i \leftarrow X_i^{(0)}$ and $P_g \leftarrow \arg\min_i Z(X_i^{(0)})$. At each iteration $t$, each particle updates its velocity $V_i$ and position $X_i \in [0, 1]^5$ as follows:
 
 $$V_i^{(t+1)} = \text{clip}\Big( w(t) V_i^{(t)} + c_1 r_1 \odot \big(P_i - X_i^{(t)}\big) + c_2 r_2 \odot \big(P_g - X_i^{(t)}\big),\; -v_{\max},\; v_{\max} \Big)$$
 
 $$X_i^{(t+1)} = \text{clip}\big(X_i^{(t)} + V_i^{(t+1)},\; 0,\; 1\big), \qquad w(t) = w_{\max} - (w_{\max} - w_{\min})\frac{\text{evals}}{\text{max\_evals}}$$
 
-with $N = 12$, $w_{\max} = 0.9$, $w_{\min} = 0.4$, $c_1 = c_2 = 1.5$, $v_{\max} = 0.25$. A velocity component is set to zero if the proposed position crosses a bound. Inertia is fixed at the start of each round; particles are evaluated sequentially, and an improvement of $P_g$ is immediately visible to the following particles.
+where $r_1, r_2 \stackrel{\text{i.i.d.}}{\sim} \mathcal{U}([0, 1]^5)$ are drawn per particle and iteration, $\odot$ denotes the Hadamard product, $P_i$ is particle $i$'s personal best (updated whenever $Z(X_i^{(t+1)}) < Z(P_i)$), and $P_g$ is the swarm global best. An absorbing boundary condition zeros any velocity component crossing $[0, 1]$: $V_{i,j}^{(t+1)} \leftarrow 0$ if $X_{i,j}^{(t)} + V_{i,j}^{(t+1)} \notin [0, 1]$. Hyperparameters are $N = 12$, $w_{\max} = 0.9 \to w_{\min} = 0.4$ (linear decay of Shi & Eberhart, 1998; in practice $w$ starts at $0.85$ on the first loop after the 12 initial evaluations and reaches $\approx 0.47\text{--}0.50$ before polishing), $c_1 = c_2 = 1.5$ ($c_1 + c_2 = 3 < 4$, within the stability region of Clerc & Kennedy, 2002), and $v_{\max} = 0.25$ (25% of the normalized domain). Particles are evaluated sequentially, so any improvement of $P_g$ is immediately visible to subsequent particles.
 
-In the **hybrid memetic algorithm (`Hybrid PSO + Pattern Search`)**:
+In the **hybrid memetic algorithm (`Hybrid PSO + Pattern Search`)**, the terminal polishing budget is reserved up front as $B_{\text{polish}} = \min\big(16, \max(0, \text{max\_evals} - n_p)\big)$ and the main loop receives $B_{\text{main}} = \text{max\_evals} - B_{\text{polish}}$:
 
-1. **Stagnation trigger**: if the global best $P_g$ has not improved for `stagnation_patience = 2` consecutive iterations, a *Pattern Search* (budget of at most `12` evaluations, initial step $\delta = 0.08$) opportunistically probes the coordinates $\pm \max(\delta, \text{step\_unit}_j)$ around $P_g$. For integer hyperparameters (`n_layers`, `n_neurons`, `batch_size`), this step is at least one grid interval before projection; clipping to the bounds can nevertheless produce an already-visited decoded candidate.
-2. **Lamarckian reinjection**: if local search improves $P_g$, the refined solution replaces the particle with the worst personal best (position and memory $P_i$ updated, velocity reset to $0$).
-3. **Final polish**: a reserved terminal budget (`16` evaluations, $\delta_{\text{init}} = 0.04$) refines $P_g$ one last time at the end of the run, while strictly respecting the global ceiling `max_evals = 120`.
+1. **Stagnation trigger**: if $P_g$ fails to improve by at least $10^{-12}$ for `stagnation_patience = 2` consecutive iterations and budget remains in $B_{\text{main}}$, a *Pattern Search* (budget at most `12` evaluations, initial step $\delta = 0.08$, stopping threshold `min_step = 0.01`) probes around $P_g$ using a random permutation of coordinates and random direction order $\{+1, -1\}$. The normalized step is $\max(\delta, \text{step\_unit}_j)$, where $\text{step\_unit}_j = 0$ for continuous variables and $\text{step\_unit}_j = \Delta_j / (b_j - a_j)$ for discrete ones ($0.5$ for $L$, $1/14 \approx 0.0714$ for $H$, $1/15 \approx 0.0667$ for $B$). Zero-movement proposals after clamping ($|\tilde{u}_j - u_j| < 10^{-12}$) are skipped without cost; strict *first-improvement* moves are accepted immediately, and $\delta \leftarrow \delta / 2$ only after a full cycle without improvement. `stagnation_count` resets to zero after every trigger, even when no improvement occurs.
+2. **Lamarckian reinjection**: if local search improves $P_g$ by at least $10^{-12}$, the refined solution replaces the particle with the worst personal best $Z(P_i)$ (position and $P_i$ updated, velocity reset to $0$).
+3. **Final polish**: on the remaining budget $\text{max\_evals} - \text{evals}$ (up to `16` calls), a final local search ($\delta_{\text{init}} = 0.04$, `min_step = 0.005`) refines $P_g$.
+
+```text
+Algorithm 1 — Hybrid PSO + Pattern Search (total budget max_evals)
+  Reserve B_polish = min(16, max(0, max_evals - n_p)); B_main = max_evals - B_polish
+  Initialize X_i ~ U([0,1]^d), V_i ~ U([-v_max/2, v_max/2]^d); evaluate and set P_i, P_g
+  stagnation_count <- 0
+  While evals < B_main:
+    w <- w_max - (w_max - w_min) * (evals / max_evals)
+    For i = 1..n_p (while evals < B_main):
+      Update V_i, X_i (clip [0,1] + zero out-of-bounds velocity components)
+      Evaluate Z(X_i); update P_i and P_g
+    If gain(P_g) >= 1e-12: stagnation_count <- 0  else: stagnation_count <- stagnation_count + 1
+    If stagnation_count >= 2 and evals < B_main:
+      u_ref, z_ref <- PatternSearch(P_g, max_local=min(12, B_main - evals), delta=0.08, min_step=0.01)
+      If z_ref < Z(P_g) - 1e-12: reinject u_ref into worst particle (V <- 0)
+      stagnation_count <- 0
+  If evals < max_evals:
+    PatternSearch(P_g, max_local=max_evals - evals, delta=0.04, min_step=0.005)
+```
 
 ---
 
@@ -98,7 +117,7 @@ The repository is organized in a modular, minimal way under `src/pso_hpo/`:
 - `search_space.py`: parameter specification and normalized decoding $[0, 1]^d \to \Omega$;
 - `datasets.py`: offline loaders, leakage-safe splits and pipeline construction;
 - `evaluation.py`: CV evaluation, memoized cache (preserving strict budget accounting) and final test on $X_{\text{test}}$;
-- `optimizers.py`: NumPy implementations of `Random Search`, `PSO`, `Pattern Search`, `Hybrid PSO+LS`, plus the `Optuna TPE` wrapper;
+- `optimizers.py`: NumPy implementations of `Random Search`, `PSO`, `Pattern Search`, `Hybrid PSO+LS` and its two ablation variants (`pso_ls_stagnation`, `pso_final_polish`), plus the `Optuna TPE` wrapper;
 - `benchmark.py`: parallel multi-seed execution (`joblib`), statistics and paired Wilcoxon tests;
 - `plots.py`, `cli.py` and `app.py`: Matplotlib visualization, the `pso-hpo` command-line interface and a Streamlit viewer for saved results, without model training.
 
@@ -117,29 +136,31 @@ The initial campaign compares **Random Search**, **PSO**, **Hybrid PSO + Pattern
 - **Baseline**: `MLPClassifier` with default values, evaluated once per dataset.
 - **Tests**: two-sided Wilcoxon signed-rank test paired by seed; p-values in this campaign are nominal, without multiple-comparison correction.
 
-The F1 folds in this campaign were stratified and shuffled over 2018–2023. The revised campaign, described in §4.4, fixes this and adds the ablations.
+The F1 folds in this campaign were stratified and shuffled over 2018–2023. The revised pilot (§4.4) and the 120-call ablation study (§4.5) fix this with expanding chronological windows and add the ablations. The initial campaign also used `n_jobs = -2` (vs `10` in the ablation) and a lighter CSV schema (`summary.csv` omits `cv_strategy` and `mean_n_evals`; `wilcoxon.csv` omits `holm_p_value` and bootstrap CIs); finally, final `X_test` evaluation and the baseline MLP use a single `random_state = 42` on one test split.
 
 ### 4.2 Performance summary
 
 "Best CV acc." is the maximum of the ten final CV scores, while "Mean CV acc." is their mean. The convergence AUC is the mean of the running best errors over evaluations and seeds (lower = lower error curve). Time is the optimization time, excluding final retraining and testing. For the baseline MLP, a single CV score is reported and the test score is not a mean.
 
-| Dataset | Method | Best CV acc. | Mean CV acc. ± std | Conv. AUC ($\downarrow$) | Mean `X_test` acc. ± std | Mean time (s) | Unique evals |
+| Dataset | Method | Best CV acc. | Mean CV acc. ± std | AUC ($\downarrow$) | Mean `X_test` acc. ± std | Mean time (s) | Unique evals |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **`vehicle`** | *Default MLP* | — | 79.29% | — | 78.82% | — | — |
-| | Random Search | 85.35% | 84.67% ± 0.45% | 0.1566 | 83.59% ± 2.81% | 65.5 s | 120.0 |
-| | PSO | 85.50% | 84.97% ± 0.36% | 0.1549 | 83.94% ± 1.86% | 73.3 s | 120.0 |
-| | **Hybrid PSO+LS** | **85.65%** | **85.21% ± 0.41%** | **0.1537** | **84.35% ± 2.42%** | **64.1 s** | **103.3** |
-| | Optuna (TPE) | 85.35% | 85.03% ± 0.18% | 0.1557 | 82.47% ± 2.49% | 68.9 s | 120.0 |
+| | Random Search | 85.35% | 84.67 ± 0.45% | 0.1566 | 83.59 ± 2.81% | 65.5 s | 120.0 |
+| | PSO | 85.50% | 84.97 ± 0.36% | 0.1549 | 83.94 ± 1.86% | 73.3 s | 120.0 |
+| | **Hybrid PSO+LS** | **85.65%** | **85.21 ± 0.41%** | **0.1537** | **84.35 ± 2.42%** | **64.1 s** | **103.3** |
+| | Optuna (TPE) | 85.35% | 85.03 ± 0.18% | 0.1557 | 82.47 ± 2.49% | 68.9 s | 120.0 |
 | **`car`** | *Default MLP* | — | 95.37% | — | 97.40% | — | — |
-| | Random Search | 99.93% | 99.70% ± 0.13% | 0.0046 | **100.00% ± 0.00%** | 89.0 s | 120.0 |
-| | PSO | **100.00%** | **99.85% ± 0.08%** | **0.0034** | **100.00% ± 0.00%** | 67.2 s | 120.0 |
-| | **Hybrid PSO+LS** | **100.00%** | 99.82% ± 0.11% | 0.0035 | 99.94% ± 0.12% | **62.8 s** | **110.0** |
-| | Optuna (TPE) | 99.93% | 99.84% ± 0.07% | 0.0038 | 99.91% ± 0.20% | 80.7 s | 120.0 |
+| | Random Search | 99.93% | 99.70 ± 0.13% | 0.0046 | **100.00 ± 0.00%** | 89.0 s | 120.0 |
+| | PSO | **100.00%** | **99.85 ± 0.08%** | **0.0034** | **100.00 ± 0.00%** | 67.2 s | 120.0 |
+| | **Hybrid PSO+LS** | **100.00%** | 99.82 ± 0.11% | 0.0035 | 99.94 ± 0.12% | **62.8 s** | **110.0** |
+| | Optuna (TPE) | 99.93% | 99.84 ± 0.07% | 0.0038 | 99.91 ± 0.20% | 80.7 s | 120.0 |
 | **`f1`** | *Default MLP* | — | 77.12% | — | **84.97%** | — | — |
-| | Random Search | 77.56% | 77.30% ± 0.19% | 0.2291 | 83.95% ± 0.65% | 104.5 s | 120.0 |
-| | PSO | 77.76% | **77.59% ± 0.16%** | 0.2279 | 84.18% ± 0.35% | 68.7 s | 120.0 |
-| | **Hybrid PSO+LS** | 77.84% | 77.51% ± 0.18% | 0.2281 | 84.09% ± 0.31% | **61.2 s** | **110.2** |
-| | Optuna (TPE) | 77.84% | 77.56% ± 0.26% | **0.2274** | 84.32% ± 0.40% | 70.4 s | 120.0 |
+| | Random Search | 77.56% | 77.30 ± 0.19% | 0.2291 | 83.95 ± 0.65% | 104.5 s | 120.0 |
+| | PSO | 77.76% | **77.59 ± 0.16%** | 0.2279 | 84.18 ± 0.35% | 68.7 s | 120.0 |
+| | **Hybrid PSO+LS** | **77.84%** | 77.51 ± 0.18% | 0.2281 | 84.09 ± 0.31% | **61.2 s** | **110.2** |
+| | Optuna (TPE) | **77.84%** | 77.56 ± 0.26% | **0.2274** | 84.32 ± 0.40% | 70.4 s | 120.0 |
+
+To account for class imbalance on `car` (class counts 1,210 / 384 / 69 / 65), `runs.json` also records **`test_f1_macro`**: on `car`, the default MLP scores `93.93%`, versus `100.00 ± 0.00%` for pure PSO, `99.71 ± 0.65%` for the hybrid, and `99.75 ± 0.52%` for Optuna; on `vehicle`, the hybrid rises from `78.57%` (default) to `84.27 ± 2.45%` (`84.51 ± 2.17%` for `pso_ls_stagnation`).
 
 ### 4.3 Paired Wilcoxon tests (`Hybrid PSO+LS` vs competitors)
 
@@ -155,7 +176,7 @@ The F1 folds in this campaign were stratified and shuffled over 2018–2023. The
 | | Hybrid vs PSO | 0.2249 | 0.2241 | 16.0 | 0.4961 | No |
 | | Hybrid vs Optuna | 0.2249 | 0.2244 | 22.0 | 0.6250 | No |
 
-The two results below 0.05 are exploratory. Neither passes, for example, the Bonferroni threshold for nine tests ($0.05/9 \approx 0.0056$). A non-significant test does not demonstrate that the methods are equivalent.
+The two results below 0.05 are exploratory. After Holm adjustment across the nine comparisons, none remains significant ($p_{\text{Holm}} = 0.334$ vs Random on Vehicle and Car, $0.451$ on F1, and $\ge 0.891$ for all other pairs). A non-significant test does not demonstrate equivalence.
 
 ### 4.4 Revised pilot — temporal validation and ablations
 
@@ -196,9 +217,9 @@ The difference is "hybrid minus competitor" in CV accuracy points; a positive va
 | | PSO + stagnation LS | +0.493 | [0.149; 0.740] | 0.250 | 1.000 |
 | | PSO + final polish | 0.000 | [0.000; 0.000] | 1.000 | 1.000 |
 | | Optuna | +0.391 | [−0.588; 0.881] | 0.500 | 1.000 |
-| Car | Random | +0.120 | [−0.000; 0.289] | 0.500 | 1.000 |
-| | PSO | −0.000 | [−0.072; 0.072] | 0.750 | 1.000 |
-| | PSO + stagnation LS | −0.000 | [−0.072; 0.072] | 0.750 | 1.000 |
+| Car | Random | +0.120 | [0.000; 0.289] | 0.500 | 1.000 |
+| | PSO | 0.000 | [−0.072; 0.072] | 0.750 | 1.000 |
+| | PSO + stagnation LS | 0.000 | [−0.072; 0.072] | 0.750 | 1.000 |
 | | PSO + final polish | 0.000 | [0.000; 0.000] | 1.000 | 1.000 |
 | | Optuna | −0.121 | [−0.145; −0.072] | 0.250 | 1.000 |
 | F1 | Random | +0.076 | [0.000; 0.152] | 0.500 | 1.000 |
@@ -207,54 +228,54 @@ The difference is "hybrid minus competitor" in CV accuracy points; a positive va
 | | PSO + final polish | 0.000 | [0.000; 0.000] | 1.000 | 1.000 |
 | | Optuna | −0.051 | [−0.455; 0.227] | 1.000 | 1.000 |
 
-This pilot **is not statistical evidence**: three seeds give very uninformative intervals and tests. With 30 calls, the hybrid PSO's main budget is 14 calls, including 12 for initialization. Stagnation-triggered local search did not fire in any of the nine hybrid runs; the "full hybrid" and "final polish" scores are identical. This short test validates the experimental pipeline, but **cannot estimate the contribution of stagnation-triggered local search**. The following study uses 120 calls.
+This pilot **is not statistical evidence**: with $n=3$ seeds, the minimum two-sided Wilcoxon $p$-value is $2/2^3 = 0.250$, and bootstrap draws from only $3^3 = 27$ resamples. (Precision note: the three zeros on `Car` come from rounding `−0.0003 pp`.) With 30 calls, the hybrid PSO's main budget is 14 calls, including 12 for initialization. Stagnation-triggered local search did not fire in any of the nine hybrid runs; the "full hybrid" and "final polish" scores are identical. This short test validates the experimental pipeline, but **cannot estimate the contribution of stagnation-triggered local search**. The following study uses 120 calls.
 
 Traces, dependency versions, seeds, parameters and SHA-256 checksums of the input files are recorded in `results/revised/*/runs.json`.
 
 ### 4.5 Ablation study with 120 calls
 
-The `results/extended/` study compares four PSO variants on each of the three datasets, using ten paired seeds (`0..9`) and 120 calls per run, for 120 runs total. F1 uses the pilot's chronological windows and the 2024 test; Vehicle and Car use stratified folds. Random Search and Optuna are not part of this campaign. Times were measured with ten parallel jobs and do not isolate the causes of runtime differences.
+The `results/extended/` study compares four PSO variants on each of the three datasets, using ten paired seeds (`0..9`) and 120 calls per run, for 120 runs total. F1 uses the pilot's chronological windows and the 2024 test; Vehicle and Car use stratified folds (`pso` and `hybrid` CV/test scores on Vehicle and Car are bit-for-bit identical to the initial campaign). Random Search and Optuna are not part of this campaign. Times were measured with ten parallel jobs (`n_jobs = 10`, explaining the runtime difference with `73.3 s` under `n_jobs = -2` on `vehicle/pso`) and do not isolate the causes of runtime differences.
 
 | Dataset | Method | Mean CV accuracy ± std | Mean test accuracy ± std | Mean time (s) | Mean unique evals |
 | :--- | :--- | :---: | :---: | ---: | ---: |
-| Vehicle | PSO | 84.97 ± 0.36% | 83.94 ± 1.86% | 81.6 | 120.0 |
-| | PSO + stagnation LS | 85.19 ± 0.28% | 84.65 ± 2.06% | 70.2 | 106.1 |
+| **Vehicle** | PSO | 84.97 ± 0.36% | 83.94 ± 1.86% | 81.6 | 120.0 |
+| | PSO + stagnation LS | 85.19 ± 0.28% | **84.65 ± 2.06%** | 70.2 | 106.1 |
 | | PSO + final polish | 85.15 ± 0.41% | 83.47 ± 1.76% | 75.6 | 115.9 |
-| | Full hybrid | 85.21 ± 0.41% | 84.35 ± 2.42% | 65.5 | 103.3 |
-| Car | PSO | 99.85 ± 0.08% | 100.00 ± 0.00% | 68.0 | 120.0 |
+| | **Full hybrid** | **85.21 ± 0.41%** | 84.35 ± 2.42% | **65.5** | **103.3** |
+| **Car** | PSO | 99.85 ± 0.08% | **100.00 ± 0.00%** | 68.0 | 120.0 |
 | | PSO + stagnation LS | 99.84 ± 0.10% | 99.97 ± 0.09% | 68.1 | 115.6 |
-| | PSO + final polish | 99.86 ± 0.07% | 100.00 ± 0.00% | 68.2 | 116.2 |
-| | Full hybrid | 99.82 ± 0.11% | 99.94 ± 0.12% | 63.5 | 110.0 |
-| F1 | PSO | 79.02 ± 0.26% | 84.38 ± 0.55% | 66.7 | 120.0 |
-| | PSO + stagnation LS | 79.05 ± 0.20% | 84.15 ± 0.39% | 58.9 | 111.4 |
+| | **PSO + final polish** | **99.86 ± 0.07%** | **100.00 ± 0.00%** | 68.2 | 116.2 |
+| | Full hybrid | 99.82 ± 0.11% | 99.94 ± 0.12% | **63.5** | **110.0** |
+| **F1** | PSO | 79.02 ± 0.26% | **84.38 ± 0.55%** | 66.7 | 120.0 |
+| | PSO + stagnation LS | **79.05 ± 0.20%** | 84.15 ± 0.39% | 58.9 | 111.4 |
 | | PSO + final polish | 79.02 ± 0.26% | 84.34 ± 0.52% | 63.0 | 115.6 |
-| | Full hybrid | 79.05 ± 0.19% | 84.20 ± 0.36% | 56.8 | 108.6 |
+| | **Full hybrid** | **79.05 ± 0.19%** | 84.20 ± 0.36% | **56.8** | **108.6** |
 
-The baseline MLP scores 78.82%, 97.40% and 84.97% on the Vehicle, Car and F1 test sets respectively; it is evaluated once. Stagnation-triggered local search occurs in 10/10 hybrid runs on Vehicle, 8/10 on Car and 8/10 on F1; the same counts apply to the variant without final polish. An intervention does not necessarily improve the solution.
+The baseline MLP scores 78.82%, 97.40% and 84.97% on the Vehicle, Car and F1 test sets respectively (and macro-F1 `84.97%` on F1, `93.93%` on Car, `78.57%` on Vehicle); it is evaluated once. Stagnation-triggered local search occurs in 10/10 hybrid runs on Vehicle, 8/10 on Car and 8/10 on F1; the same counts apply to the variant without final polish. An intervention does not necessarily improve the solution.
 
-The nine Wilcoxon tests are paired by seed and corrected together with Holm: all adjusted values are **1.0**. Against pure PSO, the hybrid's mean CV differences are +0.236, −0.029 and +0.038 percentage points on Vehicle, Car and F1 respectively (nominal $p$ values: 0.148, 0.406 and 0.625). The 95% paired bootstrap intervals and other comparisons are in `results/extended/wilcoxon.csv`: they are not adjusted for multiple comparisons, and any disagreement with Wilcoxon is not confirmation. **No statistically significant superiority is established**; non-significance does not demonstrate equivalence. Ten seeds remain a limited sample.
+The nine Wilcoxon tests are paired by seed and corrected together with Holm: all adjusted values are **1.0**. Against pure PSO, the hybrid's mean CV differences are +0.236, −0.029 and +0.038 percentage points on Vehicle, Car and F1 respectively (nominal $p$ values: 0.148, 0.406 and 0.625). Crucially, variants sharing identical trajectories up to local triggers yield **2 to 8 exact ties out of 10 seeds** (e.g., `8/10` ties vs `pso_ls_stagnation` on Vehicle and F1, `6/10` on Car, `5/10` vs `pso` on F1), reducing effective non-zero pairs to $n_{\text{eff}} \in \{2, 4, 5, 6, 8\}$. For an exact two-sided Wilcoxon test, $p_{\min} = 2/2^{n_{\text{eff}}}$, giving $p_{\text{Holm,min}} \ge 9 \times (2/2^8) = 0.0703 > 0.05$: **rejecting the null hypothesis after Holm adjustment was mathematically impossible with 10 seeds**. The 95% paired bootstrap intervals are in `results/extended/wilcoxon.csv` (unadjusted for multiple comparisons). **No statistically significant superiority is established**; non-significance does not demonstrate equivalence.
 
 ### 4.6 Result visualizations
 
 #### Initial campaign
 
-![Convergence in the initial campaign on Vehicle Silhouettes](../results/figures/convergence_vehicle.png)
+![Figure 1 — Convergence in the initial campaign on Vehicle Silhouettes](../results/figures/convergence_vehicle.png)
 
-![Local search and exploration on F1 in the initial campaign](../results/figures/exploration_exploitation_f1.png)
+![Figure 2 — Local search and exploration on F1 in the initial campaign (green spans = episodes improving gbest, grey = no gain)](../results/figures/exploration_exploitation_f1.png)
 
-![Explored landscape on Vehicle Silhouettes in the initial campaign](../results/figures/landscape_vehicle.png)
+![Figure 3 — Explored 2D landscape (log10 learning rate vs log10 alpha) on Vehicle Silhouettes in the initial campaign](../results/figures/landscape_vehicle.png)
 
 #### Revised pilot
 
-![Convergence on Vehicle Silhouettes in the revised pilot](../results/revised/figures/convergence_vehicle.png)
+![Figure 4 — Convergence on Vehicle Silhouettes in the 30-call revised pilot](../results/revised/figures/convergence_vehicle.png)
 
-![Generalization on the revised pilot's test sets](../results/revised/figures/test_generalization.png)
+![Figure 5 — Mean generalization on untouched test sets (X_test) in the revised pilot](../results/revised/figures/test_generalization.png)
 
 #### Ablation study with 120 calls
 
-![Convergence of the four PSO variants on Vehicle](../results/extended/figures/convergence_vehicle.png)
+![Figure 6 — Convergence of the four PSO variants on Vehicle (10 seeds, 120 calls)](../results/extended/figures/convergence_vehicle.png)
 
-![Diversity and local searches on F1 in the ablation study](../results/extended/figures/exploration_exploitation_f1.png)
+![Figure 7 — Swarm diversity and local searches on F1 in the ablation study (seed 0)](../results/extended/figures/exploration_exploitation_f1.png)
 
 ---
 
@@ -263,14 +284,14 @@ The nine Wilcoxon tests are paired by seed and corrected together with Holm: all
 ### 5.1 Initial campaign — effectiveness and speed
 
 - **Observed gains, depending on the metric**: in the initial campaign, the hybrid gains 5.53 points of mean test accuracy on `vehicle` and 2.54 on `car` over the baseline MLP. Against Random Search, it lowers the mean CV error on all three datasets; the two nominal p-values below 0.05 do not survive a multiple-comparison correction. On `car`, however, Random Search and pure PSO reach 100% mean test accuracy, versus 99.94% for the hybrid.
-- **Measured optimization time**: the hybrid has the lowest mean time in this campaign on all three datasets (`64.1 s`, `62.8 s`, `61.2 s`), 41% less than Random Search on `f1`. It computes CV for `103.3` to `110.2` unique configurations on average out of `120` calls, thanks to cache hits. The measurements do not isolate the contribution of the cache or of the training cost of the architectures visited.
+- **Measured optimization time and cache-hit self-handicap**: the hybrid has the lowest mean time in this campaign on all three datasets (`64.1 s`, `62.8 s`, `61.2 s`), 41% less than Random Search on `f1`. It computes CV for `103.3` to `110.2` unique configurations on average out of `120` calls (`8–14%` cache hits, up to `29/120` on Vehicle), whereas Random, PSO, and Optuna evaluate `120.0`. Analytically, whenever $\delta < 1/15 \approx 0.0667$ (hence throughout final polishing where $\delta_{\text{init}} = 0.04$), the floor $\max(\delta, \text{step\_unit}_j)$ freezes steps along all three discrete coordinates; since `pattern_search_local` only skips zero-movement proposals rather than previously evaluated cache keys, it revisits identical discrete neighbors (e.g., on `vehicle` seed 0, `11/12` calls of the 2nd memetic episode and `8/16` of final polish are cache hits). This partially confounds runtime savings with fewer real model fits and acts as a **budget self-handicap** that could be eliminated by skipping cached keys.
 
 ### 5.2 Exploration / exploitation trade-off
 
-The initial campaign's figures illustrate the search dynamics:
+The initial campaign and ablation figures (Figures 1, 2, 3, 6, and 7) illustrate the search dynamics:
 
-- **Exploration**: on the `f1` trace (seed 2), swarm diversity, measured as the mean distance to the centroid in $[0,1]^5$, drops from 0.55 after initialization to 0.25 at the 36th evaluation, then fluctuates. The 2D projection for `vehicle` (seed 0) shows the evaluated points on two axes, without establishing coverage of the five-dimensional space.
-- **Exploitation**: the vertical markers on the `f1` trace (48th and 96th evaluations) mark the end of local searches that improved $P_g$. Across the ten runs per dataset, including the final polish, local search improved $P_g$ in **10 / 26** episodes on `vehicle`, **4 / 21** on `car` and **12 / 22** on `f1`.
+- **Exploration**: swarm diversity is measured as $D(t) = \frac{1}{N}\sum_{i=1}^N \|X_i^{(t)} - \bar{X}^{(t)}\|_2$, where $\bar{X}^{(t)} = \frac{1}{N}\sum_{i=1}^N X_i^{(t)}$. On the initial `f1` trace (Figure 2, seed 2), $D(t)$ drops from 0.55 after initialization to 0.25 at the 36th evaluation, then fluctuates. The 2D projection for `vehicle` (Figure 3, seed 0) shows the evaluated points on two axes, without establishing coverage of the five-dimensional space.
+- **Exploitation**: the green shaded bands on the `f1` traces (Figures 2 and 7) show the full `[start, end]` span of local search episodes that improved $P_g$ (dashed line at episode end), while grey bands mark non-improving episodes. Across the ten runs per dataset, including final polish, local search improved $P_g$ in **10 / 26** episodes on `vehicle`, **4 / 21** on `car` and **12 / 22** on `f1`.
 - **Budget trade-off**: pure PSO performs nine full rounds after initializing 12 particles. In the hybrid, the 16-call reserve leaves at most seven full rounds after initialization, and intermediate local triggers can reduce this further. The benchmark does not measure the effect of this reserve separately.
 
 ### 5.3 Critical comparison with Optuna (TPE)
@@ -284,11 +305,11 @@ In the initial campaign, under a ceiling of `120` calls:
 
 In the initial campaign on `f1`, every optimizer improves **mean** CV accuracy over the 77.12% baseline score: their means range from 77.30% (Random Search) to 77.59% (pure PSO). The hybrid reaches 77.51% on average; its best score over ten seeds rounds to 77.84%, like Optuna's. On the 2024 test, the baseline MLP scores **84.97%**, above the means of the optimized models (83.95% to 84.32%).
 
-CV on shuffled folds therefore does not guarantee a better score on a future season. The revised pilot uses three chronological folds, but its three seeds and 30-call ceiling are insufficient to establish whether this change improves generalization.
+The 120-call ablation study with chronological validation (§4.5) confirms that this persists even when temporal ordering is respected: the hybrid (`79.05%` CV → `84.20%` 2024 test) and pure PSO (`79.02%` CV → `84.38%` 2024 test) still trail the default MLP (`78.11%` CV → `84.97%` 2024 test). Inspecting `data/f1_points_2018_2024.csv` reveals a clear **2024 distribution shift**: the simple `grid <= 10` heuristic rises from `73.2–78.2%` across 2018–2023 (`74.76%` pooled) to **`83.72%`** in 2024, the `quali_pos`/`target` correlation strengthens from `−0.562` to **`−0.697`**, and missingness in `driver_circuit_avg_pos` drops from `100%` (2018) and `13.4–32.9%` (2019–2023) to **`5.2%`** in 2024. Tuning on 2018–2023 therefore slightly overfits the noisier earlier seasons compared to the simpler default MLP on 2024.
 
-### 5.5 Limitations of the ablation pilot
+### 5.5 Limitations of the ablation and evaluation
 
-In the 30-call pilot, stagnation search did not trigger and the hybrid matches the final-polish variant. At 120 calls (§4.5), it does trigger, but the comparisons across ten seeds still do not establish a statistically significant advantage. A larger, independent campaign is needed to estimate the effects more precisely.
+In the 30-call pilot, stagnation search did not trigger and the hybrid matches the final-polish variant. At 120 calls (§4.5), it does trigger, but the `2` to `8` exact ties out of ten seeds make Holm rejection mathematically impossible. Moreover, test evaluation relies on a single seed (`random_state = 42`) and a single test split per dataset (contributing to a test std of `±2.42 pp` on `vehicle`, six times higher than CV std). A 30-seed campaign across multiple splits would be needed to estimate effects precisely.
 
 ---
 
@@ -318,4 +339,9 @@ This project delivers an automatic hyperparameter optimization tool (`pso-hpo`) 
 10. Daachi, B. (2026). *Course materials and lab sessions — Optimization and Decision Theory (PSO, Simulated Annealing, Tabu Search, Genetic Algorithms, Gradient)*. Université Paris 8, Master 1 CSSD.
 11. Clerc, M., & Kennedy, J. (2002). *The particle swarm — explosion, stability, and convergence in a multidimensional complex space*. IEEE Transactions on Evolutionary Computation, 6(1), 58–73.
 12. Bergstra, J., Bardenet, R., Bengio, Y., & Kégl, B. (2011). *Algorithms for hyper-parameter optimization*. Advances in Neural Information Processing Systems, 24.
-13. Université Paris 8 (28 November 2026). *Optimisation et Théorie de la Décision — Énoncé de projet* (project brief), `Projet.pdf`, pp. 1, 9–10 and 12–13. Local document accessed 15 December 2026.
+13. Petalas, Y. G., Parsopoulos, K. E., & Vrahatis, M. N. (2007). *Memetic particle swarm optimization*. Annals of Operations Research, 156(1), 99–127.
+14. Lorenzo, P. R., Nalepa, J., Kawulok, M., Ramos, L. S., & Pastor, J. R. (2017). *Particle swarm optimization for hyper-parameter selection in deep neural networks*. Proceedings of GECCO 2017, pp. 481–488.
+15. Pedregosa, F., et al. (2011). *Scikit-learn: Machine learning in Python*. Journal of Machine Learning Research, 12, 2825–2830. Official documentation: [scikit-learn MLPClassifier](https://scikit-learn.org/stable/modules/generated/sklearn.neural_network.MLPClassifier.html), accessed 15 December 2026.
+16. Wilcoxon, F. (1945). *Individual comparisons by ranking methods*. Biometrics Bulletin, 1(6), 80–83.
+17. Holm, S. (1979). *A simple sequentially rejective multiple test procedure*. Scandinavian Journal of Statistics, 6(2), 65–70.
+18. Université Paris 8 (28 November 2026). *Optimisation et Théorie de la Décision — Énoncé de projet* (project brief), `Projet.pdf`, pp. 1, 9–10 and 12–13. Local document accessed 15 December 2026.

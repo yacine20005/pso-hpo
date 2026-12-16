@@ -29,7 +29,7 @@ they are exploratory and do not establish superiority over PSO alone.
 **Highlights:**
 - **Fastest measured runtime in the initial campaign**: `64.1s` (`vehicle`), `62.8s` (`car`), `61.2s` (`f1`) — up to **41% faster than Random Search**. The cache and training costs were not isolated as causes (`103–110` unique evaluations per `120` budget calls).
 - **Stronger generalization on non-linear tabular data**: +5.53 percentage points over default `MLPClassifier` on Vehicle Silhouettes and +2.54 points on Car Evaluation.
-- **Generalization on F1**: the initial campaign used shuffled CV and trails the reference MLP on 2024 (`84.09%` vs `84.97%`). The revised pilot adds chronological CV, but is too small to establish whether it improves generalization.
+- **Generalization on F1**: the initial campaign used shuffled CV (`84.09%` vs `84.97%` Default MLP on 2024), and the 120-call chronological ablation confirms the same ordering (`84.20%` Hybrid, `84.38%` PSO vs `84.97%` Default MLP). Inspecting `data/f1_points_2018_2024.csv` shows a 2024 regime shift: the `grid <= 10` heuristic jumps from `74.76%` (2018–2023) to `83.72%` in 2024.
 
 <p align="center">
   <img src="results/figures/convergence_vehicle.png" width="48%" alt="Convergence on Vehicle Silhouettes" />
@@ -166,5 +166,6 @@ uv run ruff check .
 │   └── cli.py                 # `pso-hpo` CLI entry point
 ├── tests/                     # Unit & integration tests (Sphere/Rastrigin, budget, anti-leakage)
 ├── results/                   # Initial benchmark, pilot, and 10-run ablation
-└── report/                    # French and English academic reports
+├── report/                    # French & English academic reports, AI annexes, defense guide
+└── soutenance/                # Beamer defense presentation (soutenance.tex / .pdf)
 ```

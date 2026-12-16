@@ -73,6 +73,13 @@ def _run_single_task(
     return record
 
 
+def _pad_histories(histories: Sequence[Sequence[float]]) -> np.ndarray:
+    """Pad variable-length best-so-far curves with their final value to form a dense 2D array."""
+    max_len = max(len(h) for h in histories)
+    padded = [list(h) + [h[-1]] * (max_len - len(h)) for h in histories]
+    return np.asarray(padded, dtype=float)
+
+
 def _safe_wilcoxon(x: Sequence[float], y: Sequence[float]) -> tuple[float, float]:
     """Paired Wilcoxon signed-rank test guarding zero-difference edge cases."""
     diffs = np.asarray(x, dtype=float) - np.asarray(y, dtype=float)
@@ -229,9 +236,20 @@ def run_benchmark(
             times = np.array([r["elapsed_s"] for r in m_runs], dtype=float)
             calls = np.array([r["n_evals"] for r in m_runs], dtype=float)
             uniqs = np.array([r["unique_evals"] for r in m_runs], dtype=float)
-            histories = np.array([r["eval_history"] for r in m_runs], dtype=float)
+            histories = _pad_histories([r["eval_history"] for r in m_runs])
             # Normalized area under best-so-far validation error curve (lower = faster convergence).
             conv_auc = float(np.mean(histories))
+
+            f1_macros = [
+                float(r["test_f1_macro"]) for r in m_runs if "test_f1_macro" in r
+            ]
+            mean_test_f1_macro = float(np.mean(f1_macros)) if f1_macros else float("nan")
+            std_test_f1_macro = (
+                float(np.std(f1_macros, ddof=1)) if len(f1_macros) > 1 else 0.0
+            )
+            baseline_test_f1_macro = (
+                float(baseline["test_f1_macro"]) if "test_f1_macro" in baseline else float("nan")
+            )
 
             q25, q75 = np.percentile(val_errs, [25, 75])
             summary_rows.append({
@@ -250,8 +268,11 @@ def run_benchmark(
                 "mean_test_acc": float(np.mean(test_accs)),
                 "std_test_acc": float(np.std(test_accs, ddof=1)) if len(test_accs) > 1 else 0.0,
                 "best_test_acc": float(np.max(test_accs)),
+                "mean_test_f1_macro": mean_test_f1_macro,
+                "std_test_f1_macro": std_test_f1_macro,
                 "baseline_val_acc": float(baseline["val_accuracy"]),
                 "baseline_test_acc": float(baseline["test_accuracy"]),
+                "baseline_test_f1_macro": baseline_test_f1_macro,
                 "mean_time_s": float(np.mean(times)),
                 "mean_n_evals": float(np.mean(calls)),
                 "mean_unique_evals": float(np.mean(uniqs)),
@@ -270,12 +291,21 @@ def run_benchmark(
                 hybrid_errs = [hybrid_runs[s]["best_score"] for s in common_seeds]
                 other_errs = [other_runs[s]["best_score"] for s in common_seeds]
                 stat, p_val = _safe_wilcoxon(hybrid_errs, other_errs)
+                diffs = np.asarray(hybrid_errs, dtype=float) - np.asarray(other_errs, dtype=float)
+                hybrid_wins = int(np.sum(diffs < -1e-12))
+                ties = int(np.sum(np.abs(diffs) <= 1e-12))
+                other_wins = int(np.sum(diffs > 1e-12))
+                n_nonzero = hybrid_wins + other_wins
                 delta_acc = (np.asarray(other_errs) - np.asarray(hybrid_errs)) * 100.0
                 ci_low, ci_high = _bootstrap_mean_ci(delta_acc, rng)
                 ds_comparisons.append({
                     "dataset": ds_name,
                     "comparison": f"hybrid_vs_{other}",
                     "n_pairs": len(common_seeds),
+                    "n_nonzero": n_nonzero,
+                    "hybrid_wins": hybrid_wins,
+                    "ties": ties,
+                    "other_wins": other_wins,
                     "hybrid_mean_err": float(np.mean(hybrid_errs)),
                     "other_mean_err": float(np.mean(other_errs)),
                     "hybrid_minus_other_accuracy_pp": float(np.mean(delta_acc)),

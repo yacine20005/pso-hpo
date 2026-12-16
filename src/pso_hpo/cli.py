@@ -12,6 +12,8 @@ from pso_hpo.optimizers import OPTIMIZERS
 from pso_hpo.plots import generate_all_plots
 from pso_hpo.search_space import MLP_SEARCH_SPACE
 
+PSO_METHODS = ("pso", "pso_ls_stagnation", "pso_final_polish", "hybrid")
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
@@ -71,19 +73,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run":
         if args.max_evals <= 0:
             p_run.error("--max-evals must be greater than 0")
-        if args.method in ("pso", "hybrid") and args.n_particles <= 0:
+        if args.method in PSO_METHODS and args.n_particles <= 0:
             p_run.error("--n-particles must be greater than 0")
 
         bundle = load_dataset(args.dataset)
         baseline = evaluate_default_baseline(bundle)
         objective = HPOObjective(bundle, MLP_SEARCH_SPACE)
         opt_fn = OPTIMIZERS[args.method]
-        if args.method in (
-            "pso",
-            "pso_ls_stagnation",
-            "pso_final_polish",
-            "hybrid",
-        ):
+        if args.method in PSO_METHODS:
             res = opt_fn(
                 objective,
                 MLP_SEARCH_SPACE,
@@ -107,10 +104,11 @@ def main(argv: list[str] | None = None) -> int:
         n_runs = 3 if args.quick else args.runs
         if max_evals <= 0:
             p_bench.error("--max-evals must be greater than 0")
-        if any(
-            method in ("pso", "pso_ls_stagnation", "pso_final_polish", "hybrid")
-            for method in args.methods
-        ) and args.n_particles <= 0:
+        if n_runs <= 0:
+            p_bench.error("--runs must be greater than 0")
+        if args.n_jobs == 0:
+            p_bench.error("--n-jobs must not be 0")
+        if any(method in PSO_METHODS for method in args.methods) and args.n_particles <= 0:
             p_bench.error("--n-particles must be greater than 0")
 
         summary_df, wilcoxon_df = run_benchmark(

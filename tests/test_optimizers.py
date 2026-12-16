@@ -52,7 +52,10 @@ def test_hybrid_beats_random_on_rastrigin_5d() -> None:
     assert hyb_res.best_score < rand_res.best_score
 
 
-@pytest.mark.parametrize("method", ["random", "pso", "hybrid", "optuna"])
+@pytest.mark.parametrize(
+    "method",
+    ["random", "pso", "pso_ls_stagnation", "pso_final_polish", "hybrid", "optuna"],
+)
 @pytest.mark.parametrize("budget", [1, 25, 50, 120])
 def test_strict_evaluation_budget_cap(method: str, budget: int) -> None:
     space = _unit_space(4)
@@ -81,7 +84,7 @@ def test_rejects_nonpositive_evaluation_budget(method: str, budget: int) -> None
         OPTIMIZERS[method](_unexpected_evaluation, _unit_space(), max_evals=budget)
 
 
-@pytest.mark.parametrize("method", ["pso", "hybrid"])
+@pytest.mark.parametrize("method", ["pso", "pso_ls_stagnation", "pso_final_polish", "hybrid"])
 @pytest.mark.parametrize("n_particles", [0, -1, 1.5, True])
 def test_rejects_invalid_particle_count(method: str, n_particles: float) -> None:
     with pytest.raises(ValueError, match="n_particles must be a positive integer"):
@@ -97,15 +100,23 @@ def test_rejects_invalid_particle_count(method: str, n_particles: float) -> None
     ],
 )
 def test_hybrid_ablation_variants_are_distinguishable(method: str, expected_phase: str | None) -> None:
-    space = _unit_space(3)
+    space = SearchSpace(
+        tuple(ParamSpec(name=f"x{i}", kind="int", low=0, high=10, step=1) for i in range(3))
+    )
+
+    def _discrete_fn(u: np.ndarray) -> float:
+        p = space.decode(u)
+        return float(sum((p[f"x{i}"] - 5) ** 2 for i in range(3)))
+
     result = OPTIMIZERS[method](
-        _sphere_5d(space), space, max_evals=60, n_particles=8, seed=13
+        _discrete_fn, space, max_evals=60, n_particles=8, seed=13
     )
 
     assert result.method == method
     assert result.n_evals <= 60
     phases = {str(event["phase"]) for event in result.local_search_events}
     if expected_phase == "memetic":
+        assert "memetic" in phases
         assert "final_polish" not in phases
     elif expected_phase == "final_polish":
         assert "memetic" not in phases
@@ -114,7 +125,15 @@ def test_hybrid_ablation_variants_are_distinguishable(method: str, expected_phas
         assert phases <= {"memetic", "final_polish"}
 
 
-@pytest.mark.parametrize("method", ["random", "pso", "hybrid", "optuna"])
+def test_rejects_nonpositive_ls_budget() -> None:
+    with pytest.raises(ValueError, match="ls_budget must be greater than 0"):
+        OPTIMIZERS["hybrid"](_unexpected_evaluation, _unit_space(), max_evals=10, ls_budget=0)
+
+
+@pytest.mark.parametrize(
+    "method",
+    ["random", "pso", "pso_ls_stagnation", "pso_final_polish", "hybrid", "optuna"],
+)
 def test_determinism_same_seed(method: str) -> None:
     space = _unit_space(4)
     fn = _sphere_5d(space)

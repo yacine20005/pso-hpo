@@ -1,28 +1,32 @@
-# Appendix B — Statement on the use of artificial intelligence
+# Appendix — Statement on the use of artificial intelligence
 
-In accordance with the project brief (*Optimisation et Théorie de la Décision*, Master 1 CSSD, Université Paris 8, p. 1), this appendix transparently details the use of artificial intelligence tools during this project.
+In accordance with the project brief (*Optimisation et Théorie de la Décision*, Master 1 CSSD, Université Paris 8, *Projet.pdf*, p. 1), this appendix transparently details the use of artificial intelligence tools during this project.
 
-## 1. Tool used
+## 1. Tools used
 
-- **Tool**: Google Antigravity (development and planning assistant based on the Gemini model).
+- **Google Antigravity** (development and planning assistant based on Gemini; exact numeric model version not exposed by the interface, used in December 2026): methodological scoping, Python implementation, automated tests, statistical analysis, structured report writing, and multi-agent critical review.
+- **GitHub Copilot** (editor-integrated assistant, used in December 2026): synthesis of local sources and support in preparing the defense slides (`soutenance/soutenance.tex`).
 
 ## 2. Parts concerned and nature of use
 
-| Part of the project | Nature of use | Student's role (verification & decisions) |
+| Report section / Project part | Nature of use | Student's role (verification & decisions) |
 | :--- | :--- | :--- |
-| **Scoping & architecture** | Interactive discussion of technical choices (normalized representation $[0, 1]^d$, choice of the `MLPClassifier` model, selection of the 3 automotive and F1 datasets). | Defining the objectives, selecting topic 11, choosing the automotive / F1 theme, validating the memetic scheme and the experimental budget (`120` evaluations × `10` runs). |
-| **Modeling & Python implementation** | Assisted generation and structuring of the `src/pso_hpo/*.py` modules, the `app.py` interface, the `scripts/prepare_data.py` script and the `tests/*.py` tests. | Full code review, checking for the absence of *data leakage* in the F1 rolling features and splits, running the suite of `26` unit tests and the `ruff` linter. |
-| **Experiments & figures** | Writing the parallel runner `benchmark.py` and the `matplotlib` scripts in `plots.py`. | Actually running all benchmarks (`4 × 10 × 120` evaluations per dataset), checking every figure produced in `results/summary.csv` and `results/wilcoxon.csv`, and visually inspecting the plots. |
-| **Writing the report & README** | Structuring the academic outline and Markdown / PDF formatting. | Line-by-line verification of consistency between tables, figures, mathematical formulas and measured results. |
+| **§1 & References (literature review)** | Assistance with literature search, structuring references (PSO, Hooke-Jeeves, memetic PSO, TPE, statistical tests), and verifying access dates. | Selecting relevant references, reviewing course materials, and validating citations. |
+| **§2 (mathematical modeling)** | Formulating the normalized space $[0, 1]^d$, PSO equations, memetic *Pattern Search* scheme, and pseudocode. | Selecting `MLPClassifier`, validating log/discrete encodings, and checking every equation line-by-line against the code. |
+| **§3 (`src/pso_hpo/*.py`, `app.py`, `scripts/`, `tests/`)** | Assisted generation and structuring of the Python modules, Streamlit viewer, helper scripts, and test suite. | Full code review, auditing F1 rolling features and splits against *data leakage*, and running the `94` collected `pytest` cases and `ruff` linter. |
+| **§4 (experiments & plots)** | Writing the parallel runner `benchmark.py` and `matplotlib` plotting scripts in `plots.py`. | Actually running all campaigns (`results/`, `results/revised/`, `results/extended/`), verifying every reported number, and inspecting the generated figures. |
+| **§5 & §6 (analysis, conclusion & defense)** | Support for statistical diagnostics (power under ties, F1 2024 regime shift), structuring the PDF reports, `README.md`, and Beamer slides (`soutenance/`). | Honest interpretation of results, verifying statistical bounds, and preparing oral defense explanations. |
 
-## 3. Main prompts used
+## 3. Main prompts used and retained outputs
 
-1. *Exploration of the Optimization courses (PSO, Simulated Annealing, Tabu Search, Gradient) and ML, then analysis of the requirements and grading scheme of Project 11.*
-2. *Step-by-step design of the architecture (normalized logarithmic/discrete space, choice of real-world automotive/motorsport datasets without temporal leakage, memetic PSO + Pattern Search hybridization, fair protocol with a constant evaluation budget, and comparison with Optuna TPE).*
-3. *Modular implementation without over-engineering, convergence tests on 5D Sphere / 5D Rastrigin, multi-seed benchmark and summary of results.*
+1. *"Analyze the requirements and grading rubric of Project 11 in `Projet.pdf` (pp. 1, 9–10, 12–13) alongside our optimization course materials (PSO, gradient descent, metaheuristics)."* → Retained output: selection of the 5 `MLPClassifier` hyperparameters and a constant-budget evaluation protocol.
+2. *"Design a modular Python package (`pso-hpo`) with a normalized log/discrete $[0, 1]^5$ space, three real-world datasets without temporal leakage, memetic PSO + Pattern Search hybridization, and comparison against Random Search and Optuna TPE."* → Verified output: `src/pso_hpo/` modules and `scripts/prepare_data.py` with `.shift(1)` lag and constructor aggregation before shifting.
+3. *"Audit the F1 experimental protocol and PSO ablation: verify there is no CV leakage and design a reproducible 120-call ablation campaign."* → Verified output: expanding chronological validation (`2021`–`2023`) and `pso_ls_stagnation` / `pso_final_polish` ablations stored in `results/revised/` and `results/extended/`.
+4. *"Build a read-only Streamlit viewer (`app.py`) and Beamer slide deck (`soutenance/soutenance.tex`) strictly grounded in the archived CSV/JSON files."* → Verified output: zero-training viewer enforced by `test_app.py` and slides grounded in measured data.
+5. *"Run a multi-agent critical review of code, statistics, reports, and defense materials to fix inconsistencies before submission."* → Verified output: temporal CV guards, expanded unit tests, F1 2024 regime-shift quantification, and synchronized FR/EN reports.
 
 ## 4. Verification and responsibility
 
-- All numerical results presented in the report come exclusively from local runs recorded in `results/summary.csv`, `results/wilcoxon.csv` and `results/*/runs.json`.
-- The `26` unit and integration tests (`pytest`) check bound decoding, the absence of temporal leakage in the F1 data, strict budget accounting and per-seed reproducibility.
-- The student takes full responsibility for the technical content, methodological choices and interpretation of the results.
+- All numerical results reported come exclusively from local runs recorded in `results/`, `results/revised/`, and `results/extended/` (`summary.csv`, `wilcoxon.csv`, and `*/runs.json`).
+- The `94` collected automated tests (`uv run pytest -v`) verify bound decoding, absence of temporal leakage on F1 data, strict budget accounting, CLI validation, and per-seed determinism; `uv run ruff check .` verifies code hygiene.
+- The student takes full responsibility for the technical content, methodological choices, and oral defense of the results.

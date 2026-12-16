@@ -88,3 +88,31 @@ def test_revised_campaign_shows_chronological_f1_ablation() -> None:
     methods = set(app.dataframe[0].value["Méthode"])
     assert {"PSO + LS à stagnation", "PSO + polissage final"} <= methods
     assert any("validation chronologique expansive" in item.value for item in app.caption)
+
+
+def test_local_search_table_shows_improvement_and_expander_has_stats_and_figures() -> None:
+    app = AppTest.from_file(str(APP), default_timeout=20).run()
+    app.selectbox(key="benchmark_campaign").select("Benchmark initial").run()
+    app.toggle(key="inspect_local_search").set_value(True).run()
+
+    assert not app.exception
+    ls_df = app.dataframe[1].value
+    assert "Amélioration" in ls_df.columns
+    assert set(ls_df["Amélioration"]) <= {"Oui", "Non"}
+
+    # Check statistical table inside expander includes accuracy difference and figures.
+    stats_df = app.dataframe[2].value
+    assert "Écart précision (pts)" in stats_df.columns
+
+    # Switch seed to 9, then switch to 3-seed pilot without index/key errors.
+    app.selectbox(key="trace_seed").select(9).run()
+    assert not app.exception
+    pilot = next(
+        option for option in app.selectbox(key="benchmark_campaign").options
+        if option.startswith("Validation temporelle + ablation")
+    )
+    app.selectbox(key="benchmark_campaign").select(pilot).run()
+    assert not app.exception
+    assert any(
+        "14 évaluations au total" in item.value for item in app.warning
+    )

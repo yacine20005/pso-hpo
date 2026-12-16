@@ -22,25 +22,27 @@
 \setbeamertemplate{footline}{%
   \leavevmode\hbox to \paperwidth{\hspace{0.7cm}\color{muted}\scriptsize PSO--HPO \quad | \quad Université Paris 8%
   \hfill\insertframenumber{} / \inserttotalframenumber\hspace{0.7cm}}\vspace{0.35cm}}
-\newcommand{\source}[1]{\par\vfill}
+\newcommand{\source}[1]{\par\vfill{\tiny\color{muted}#1}\vspace{0.15cm}}
 \setlength{\tabcolsep}{6pt}
 
 \title{Optimiser les hyperparamètres\\par PSO et recherche locale}
 \subtitle{Projet 11 \quad -- \quad Optimisation et théorie de la décision}
 \author{Yacine HAMADOUCHE}
 \institute{Université Paris 8 -- Master 1 CSSD}
-\date{}
+\date{Décembre 2026}
 
 \begin{document}
 \begin{frame}
-  \vspace{1.0cm}
+  \vspace{0.7cm}
   {\color{teal}\large PROJET 11 \quad / \quad SOUTENANCE}\par
-  \vspace{0.5cm}
+  \vspace{0.45cm}
   {\LARGE\bfseries Optimiser les hyperparamètres\\[0.15em]par PSO et recherche locale}\par
-  \vspace{0.55cm}
+  \vspace{0.35cm}
+  {\color{navy}\normalsize UE : Optimisation et théorie de la décision}\par
+  \vspace{0.45cm}
   {\large Yacine HAMADOUCHE}\par
   \vspace{0.15cm}
-  {\color{muted}Université Paris 8 -- Master 1 CSSD}
+  {\color{muted}Université Paris 8 -- Master 1 CSSD \quad | \quad Décembre 2026}
   \source{Sources : Projet.pdf, p.~9--10 ; rapport, sections 1--2.}
 \end{frame}
 
@@ -101,30 +103,28 @@
 \end{frame}
 
 \begin{frame}{Une hybridation exploration / exploitation}
-  \begin{columns}[T,onlytextwidth]
-    \column{0.48\textwidth}
-    {\large\bfseries 01 \quad Explorer}\par\vspace{0.2cm}
-    \begin{itemize}\small
-      \item 12 particules se déplacent selon leur meilleur point et le meilleur de l'essaim.
-      \item Après deux tours sans progrès, déclenchement de la recherche locale.
-    \end{itemize}
-    \column{0.48\textwidth}
-    {\large\bfseries 02 \quad Raffiner}\par\vspace{0.2cm}
-    \begin{itemize}\small
-      \item Tester $+$ et $-$ sur chaque coordonnée ; réduire le pas si rien ne s'améliore.
-      \item Réinjecter une amélioration dans l'essaim ; réserver un polissage final.
-    \end{itemize}
-  \end{columns}
-  \vspace{0.3cm}
-  \begin{block}{Budget partagé}
-    Jusqu'à 12 appels par recherche locale et 16 pour le polissage, inclus dans le plafond total ; le cache compte aussi.
+  \vspace{0.2cm}
+  \begin{center}\scriptsize\setlength{\fboxsep}{3pt}
+  \fcolorbox{teal}{paper}{\parbox[c][1.5cm]{2.0cm}{\centering\textbf{\color{teal}01. Essaim}\\[0.2em]12 particules\\$w: 0{,}9 \to 0{,}4$}}%
+  \,{\color{teal}\textbf{$\rightarrow$}}\,%
+  \fcolorbox{teal}{paper}{\parbox[c][1.5cm]{2.0cm}{\centering\textbf{\color{teal}02. Stagnation}\\[0.2em]2 tours sans\\gain ($< 10^{-12}$)}}%
+  \,{\color{teal}\textbf{$\rightarrow$}}\,%
+  \fcolorbox{navy}{paper}{\parbox[c][1.5cm]{2.15cm}{\centering\textbf{\color{navy}03. Recherche}\\[0.2em]$\le 12$ appels\\$\delta_{\text{init}} = 0{,}08$}}%
+  \,{\color{teal}\textbf{$\rightarrow$}}\,%
+  \fcolorbox{navy}{paper}{\parbox[c][1.5cm]{2.1cm}{\centering\textbf{\color{navy}04. Réinject.}\\[0.2em]Lamarckienne\\pire ($V\!\leftarrow\!0$)}}%
+  \,{\color{teal}\textbf{$\rightarrow$}}\,%
+  \fcolorbox{teal}{paper}{\parbox[c][1.5cm]{2.0cm}{\centering\textbf{\color{teal}05. Polissage}\\[0.2em]16 réservés\\$\delta_{\text{init}} = 0{,}04$}}
+  \end{center}
+  \vspace{0.35cm}
+  \begin{block}{Budget partagé et comptabilisé}
+    Plafond global strict de 120 appels (accès au cache inclus). Le polissage final réserve 16 appels dès le départ ; les recherches locales intermédiaires prélèvent jusqu'à 12 appels sur le budget principal.
   \end{block}
   \source{Sources : optimizers.py ; rapport, sections 2.3 et 4.1. Même un accès au cache est compté.}
 \end{frame}
 
 \begin{frame}{Trois jeux et un test préservé}
   \begin{center}\small
-  \begin{tabular}{p{2.1cm}p{3.4cm}p{5.4cm}}
+  \begin{tabular}{p{1.9cm}p{3.2cm}p{5.9cm}}
     \toprule
     Jeu & Tâche & Validation / test\\
     \midrule
@@ -143,47 +143,63 @@
 \end{frame}
 
 \begin{frame}{Campagne initiale : comparaison à budget égal}
-  \noindent{\small 10 graines par méthode et par jeu -- 120 appels maximum -- accuracy moyenne en \textbf{test}\par}
-  \vspace{0.25cm}
+  \noindent{\small 10 graines par méthode et par jeu -- 120 appels max -- accuracy moyenne en \textbf{\color{teal}TEST ($X_{\text{test}}$)}\par}
+  \vspace{0.2cm}
   \begin{center}\small
-  \begin{tabular}{lrrrr}
+  \begin{tabular}{lrrrrr}
     \toprule
-    Jeu & Aléatoire & PSO & Hybride & Optuna TPE\\
+    Jeu & MLP défaut & Aléatoire & PSO & Hybride & Optuna TPE\\
     \midrule
-    Vehicle & 83,59 \% & 83,94 \% & 84,35 \% & 82,47 \%\\
-    Car & 100,00 \% & 100,00 \% & 99,94 \% & 99,91 \%\\
-    F1 & 83,95 \% & 84,18 \% & 84,09 \% & 84,32 \%\\
+    Vehicle & 78,82 \% & 83,59 \% & 83,94 \% & \textbf{84,35 \%} & 82,47 \%\\
+    Car & 97,40 \% & \textbf{100,00 \%} & \textbf{100,00 \%} & 99,94 \% & 99,91 \%\\
+    F1 & \textbf{84,97 \%} & 83,95 \% & 84,18 \% & 84,09 \% & 84,32 \%\\
     \bottomrule
   \end{tabular}
   \end{center}
-  \begin{itemize}
+  \begin{itemize}\small
     \item F1 : CV stratifiée mélangée sur 2018--2023, test sur 2024.
-    \item Vehicle : hybride $84{,}35 \pm 2{,}42$ \% (écart-type) ; MLP par défaut : 78,82 \% (une évaluation).
-    \item Ces résultats ne montrent pas une supériorité générale de l'hybride.
+    \item Vehicle : hybride $84{,}35 \pm 2{,}42$ \% (écart-type) ; +5,53 pts vs MLP par défaut (une évaluation).
+    \item Ces résultats ne montrent pas une supériorité générale de l'hybride sur PSO ou Optuna.
   \end{itemize}
   \source{Sources : results/summary.csv ; rapport, sections 4.1--4.3. Écart-type sur 10 graines.}
 \end{frame}
 
 \begin{frame}{Ablation : que change la recherche locale ?}
-  \noindent{\small Campagne distincte -- 10 graines -- 120 appels -- accuracy moyenne en \textbf{validation}\par}
+  \noindent{\small Campagne distincte -- 10 graines -- 120 appels -- accuracy moyenne en \textbf{\color{teal}VALIDATION CV}\par}
   \vspace{0.2cm}
   \begin{center}\small
   \begin{tabular}{lrrrr}
     \toprule
     Jeu & PSO & Stagnation seule & Polissage seul & Hybride\\
     \midrule
-    Vehicle & 84,97 \% & 85,19 \% & 85,15 \% & 85,21 \%\\
-    Car & 99,85 \% & 99,84 \% & 99,86 \% & 99,82 \%\\
-    F1 & 79,02 \% & 79,05 \% & 79,02 \% & 79,05 \%\\
+    Vehicle & 84,97 \% & 85,19 \% & 85,15 \% & \textbf{85,21 \%}\\
+    Car & 99,85 \% & 99,84 \% & \textbf{99,86 \%} & 99,82 \%\\
+    F1 & 79,02 \% & \textbf{79,05 \%} & 79,02 \% & \textbf{79,05 \%}\\
     \bottomrule
   \end{tabular}
   \end{center}
   \begin{itemize}\small
-    \item Recherche sur stagnation déclenchée pour l'hybride : 10/10, 8/10 et 8/10 runs, respectivement.
-    \item Neuf tests de Wilcoxon appariés : toutes les valeurs $p$ corrigées par Holm valent 1,0.
+    \item Stagnation déclenchée : 10/10, 8/10 et 8/10 runs hybrides ; 2 à 8 ex-æquo / 10 graines.
+    \item Neuf tests de Wilcoxon appariés : toutes les valeurs $p$ corrigées par Holm valent 1,0 (plafond mathématique avec $n=10$ sous ex-æquo).
     \item Pas de supériorité établie ; l'absence de significativité ne prouve pas l'équivalence.
   \end{itemize}
   \source{Sources : results/extended/summary.csv, wilcoxon.csv ; rapport, section 4.5.}
+\end{frame}
+
+\begin{frame}{Convergence : ablation PSO sur Vehicle (120 appels)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.70\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{../results/extended/figures/convergence_vehicle.png}
+    \column{0.28\textwidth}
+    \vspace{0.2cm}
+    \begin{itemize}\small
+      \item Moyenne $\pm 1$ écart-type sur 10 graines appariées.
+      \item Toutes les variantes dépassent vite le MLP de référence (0,2071).
+      \item Gain progressif mais serré : écart CV de +0,24 pt vs PSO seul.
+    \end{itemize}
+  \end{columns}
+  \source{Source : results/extended/figures/convergence\_vehicle.png ; rapport, section 4.6.}
 \end{frame}
 
 \begin{frame}{Hybride : recherche locale et essaim sur F1}
@@ -192,11 +208,11 @@
     \centering
     \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{../results/extended/figures/exploration_exploitation_f1.png}
     \column{0.28\textwidth}
-    \vspace{0.25cm}
+    \vspace{0.2cm}
     \begin{itemize}\small
-      \item Bleu, axe gauche : diversité de l'essaim.
-      \item Orange, axe droit : meilleure erreur CV.
-      \item Vert : fin d'une recherche locale qui a amélioré la solution.
+      \item Bleu (gauche) : diversité de l'essaim.
+      \item Orange (droite) : meilleure erreur CV.
+      \item Bandeau vert : épisode local avec gain (trait = fin) ; gris : sans gain.
       \item Une seule exécution : graine 0.
     \end{itemize}
   \end{columns}
@@ -207,32 +223,33 @@
   \begin{columns}[T,onlytextwidth]
     \column{0.49\textwidth}
     {\large\bfseries Validation chronologique}\par\vspace{0.25cm}
-    \begin{itemize}
+    \begin{itemize}\small
       \item Entraîner jusqu'en 2020, valider en 2021 ; répéter pour 2022 puis 2023.
       \item Test final : saison 2024.
+      \item Changement de régime 2024 : heuristique grille $\le 10$ passe de 74,8 \% (2018--2023) à 83,7 \% en 2024.
     \end{itemize}
     \column{0.47\textwidth}
     {\large\bfseries Résultat de l'ablation}\par\vspace{0.25cm}
-    \begin{itemize}
+    \begin{itemize}\small
       \item Hybride : CV 79,05 \% ; test moyen 84,20 \%.
       \item MLP par défaut : CV 78,11 \% ; test 84,97 \% (une évaluation).
     \end{itemize}
   \end{columns}
-  \vspace{0.35cm}
+  \vspace{0.3cm}
   \begin{block}{Lecture prudente}
     Le meilleur réglage sur les saisons historiques ne garantit pas un meilleur score sur 2024.
   \end{block}
-  \source{Sources : results/extended/summary.csv ; rapport, sections 3.1 et 4.5.}
+  \source{Sources : results/extended/summary.csv ; data/f1\_points\_2018\_2024.csv ; rapport, sections 3.1, 4.5 et 5.4.}
 \end{frame}
 
 \begin{frame}{Bilan et perspectives}
   \begin{itemize}\setlength\itemsep{0.6em}
     \item Un outil PSO + recherche locale, comparé à plusieurs approches sur trois jeux.
     \item Les gains varient selon le jeu, la métrique et le protocole ; l'ablation ne démontre pas de supériorité.
-    \item Les temps mesurés dépendent aussi du cache et des architectures évaluées : leur cause n'est pas isolée.
-    \item Poursuivre avec davantage de graines et de jeux, et une évaluation F1 sur davantage de saisons.
+    \item Les temps mesurés dépendent aussi du cache (8--14 \% de revisites locales) et des architectures évaluées.
+    \item Poursuivre avec 30+ graines, saut des clés déjà en cache, et validation F1 multi-saisons.
   \end{itemize}
-  \vspace{0.3cm}
+  \vspace{0.25cm}
   \begin{block}{Démonstration possible}
     L'application explore les résultats archivés, sans entraîner ni prédire.
   \end{block}
@@ -243,10 +260,10 @@
   \small
   \begin{itemize}\setlength\itemsep{0.35em}
     \item \textbf{Énoncé et cours :} Projet.pdf, p.~1, 9--10 et 12--13 ; TP PSO, p.~1--2 ; Gradient et moindres carrés, p.~1--2.
-    \item \textbf{Projet :} report/rapport.md ; results/summary.csv ; results/extended/summary.csv et wilcoxon.csv ; figure de convergence archivée.
-    \item \textbf{Méthodes :} Kennedy et Eberhart (1995), PSO ; Hooke et Jeeves (1961), recherche directe ; Bergstra et Bengio (2012), recherche aléatoire.
+    \item \textbf{Projet :} report/rapport.md ; results/summary.csv ; results/extended/summary.csv et wilcoxon.csv ; figures \texttt{convergence\_vehicle.png} et \texttt{exploration\_exploitation\_f1.png}.
+    \item \textbf{Méthodes :} Kennedy et Eberhart (1995), Shi et Eberhart (1998), PSO ; Hooke et Jeeves (1961), recherche directe ; Bergstra et Bengio (2012), recherche aléatoire ; Akiba et al. (2019), Optuna TPE.
     \item \textbf{Données :} UCI Vehicle et Car (OpenML \#54 et \#21) ; F1DB. Références et dates de consultation dans le rapport.
-    \item \textbf{IA :} GitHub Copilot a aidé à synthétiser les sources locales et à préparer ce support. Pour les autres usages de l'IA dans le projet, voir l'annexe IA du rapport.
+    \item \textbf{IA :} Google Antigravity et GitHub Copilot (synthèse, code, tests, rédaction et slides) ; détail complet et prompts dans l'annexe IA du rapport.
   \end{itemize}
   \source{Aucun entraînement n'a été lancé pour préparer ce support.}
 \end{frame}
