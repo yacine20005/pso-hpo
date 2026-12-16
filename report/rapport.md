@@ -304,15 +304,6 @@ Ce projet livre un outil d'optimisation automatique des hyperparamètres (`pso-h
 
 ---
 
-## Annexe A — Fil conducteur pour l'oral
-
-1. **Poser le problème.** Montrer les cinq hyperparamètres du §2.1 ; expliquer pourquoi le taux d'apprentissage se règle sur une échelle logarithmique et pourquoi les couches et les lots sont discrets. L'optimiseur minimise $1-\text{accuracy CV}$, sans consulter le test.
-2. **Expliquer l'hybride.** Décrire comment les particules suivent leurs meilleurs points personnels et le meilleur point global. Dans la campagne initiale Vehicle, graine `0`, montrer les interventions locales enregistrées aux évaluations 48, 84 et 120. Le pilote de 30 appels ne déclenche pas la recherche sur stagnation : ne pas confondre ces deux démonstrations.
-3. **Montrer la comparaison.** Dans l'application, choisir « Ablation PSO » : comparer les quatre variantes à 120 appels, afficher leurs scores et inspecter les interventions locales enregistrées. La campagne initiale conserve Random Search et Optuna séparément.
-4. **Conclure sur F1.** L'ablation valide chronologiquement 2021–2023 et teste sur 2024. Son hybride obtient 84,20 % en moyenne contre 84,97 % pour la référence ; les tests corrigés ne démontrent pas de supériorité. L'application consulte uniquement des résultats enregistrés.
-
----
-
 ## Références bibliographiques
 
 1. Kennedy, J., & Eberhart, R. (1995). *Particle swarm optimization*. Proceedings of ICNN'95 — International Conference on Neural Networks, pp. 1942–1948.

@@ -304,15 +304,6 @@ This project delivers an automatic hyperparameter optimization tool (`pso-hpo`) 
 
 ---
 
-## Appendix A — Outline for the oral defense
-
-1. **State the problem.** Show the five hyperparameters from §2.1; explain why the learning rate is tuned on a logarithmic scale and why layers and batch sizes are discrete. The optimizer minimizes $1-\text{CV accuracy}$, without looking at the test set.
-2. **Explain the hybrid.** Describe how particles follow their personal bests and the global best. In the initial Vehicle campaign, seed `0`, show the local interventions recorded at evaluations 48, 84 and 120. The 30-call pilot does not trigger stagnation search: do not confuse these two demonstrations.
-3. **Show the comparison.** In the application, select “Ablation PSO”: compare the four variants at 120 calls, show their scores and inspect the recorded local interventions. The initial campaign retains Random Search and Optuna separately.
-4. **Conclude on F1.** The ablation validates chronologically on 2021–2023 and tests on 2024. Its hybrid achieves a mean of 84.20% against 84.97% for the baseline; the corrected tests do not establish superiority. The app only reads saved results.
-
----
-
 ## References
 
 1. Kennedy, J., & Eberhart, R. (1995). *Particle swarm optimization*. Proceedings of ICNN'95 — International Conference on Neural Networks, pp. 1942–1948.
