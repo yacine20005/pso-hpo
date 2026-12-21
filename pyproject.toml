@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "pso-hpo"
 version = "0.1.0"
-description = "Memetic Hybrid PSO + Pattern Search for ML Hyperparameter Optimization on Automotive & Motorsport Datasets"
+description = "Reproducible memetic PSO and pattern-search benchmarks for ML hyperparameter optimization"
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",
